@@ -1,0 +1,26 @@
+# Build artifacts
+/target/
+
+# Compiled binaries
+*.exe
+*.dll
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+
+# IDE
+.idea/
+.vscode/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Local environment
+.env
+.env.local
+
+# Logs
+*.log
