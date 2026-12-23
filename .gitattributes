@@ -1,0 +1,38 @@
+# Normalize text files to LF
+* text=auto eol=lf
+
+# Rust
+*.rs      text
+*.toml    text
+*.lock    text
+
+# C/C++
+*.c       text
+*.cpp     text
+*.h       text
+*.hpp     text
+
+# Compiled binaries
+*.exe     binary
+*.dll     binary
+*.lib     binary
+*.obj     binary
+*.a       binary
+*.o       binary
+*.pdb     binary
+
+# Windows CE packages
+*.cab     binary
+
+# Images and resources
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.bmp     binary
+*.ico     binary
+*.res     binary
+
+# Archives
+*.zip     binary
+*.7z      binary
