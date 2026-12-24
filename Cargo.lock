@@ -21,6 +21,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "io-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+]
+
+[[package]]
 name = "path-wince"
 version = "0.1.0"
 dependencies = [
