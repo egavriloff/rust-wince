@@ -24,11 +24,26 @@ echo "Working directory: $WORKDIR"
 
 mkdir -p "$(dirname "$OUTPUT")"
 
+# Build wince-sys
+rustc "$SCRIPT_DIR/../../crates/wince-sys/src/lib.rs" \
+    --sysroot "$RUST_SYSROOT" \
+    --edition=2024 \
+    --crate-name=wince_sys \
+    --crate-type=rlib \
+    --target="$TARGET" \
+    -C opt-level=2 \
+    -C panic=abort \
+    -C relocation-model=static \
+    -C embed-bitcode=yes \
+    --out-dir "$WORKDIR"
+
+# Compile application
 rustc "$SOURCE" \
     --sysroot "$RUST_SYSROOT" \
     --edition=2024 \
     --crate-name=program \
     --target="$TARGET" \
+    --extern wince_sys="$WORKDIR/libwince_sys.rlib" \
     --emit=asm,link \
     --crate-type=staticlib \
     -C debuginfo=0 \
@@ -40,15 +55,18 @@ rustc "$SOURCE" \
     -C codegen-units=1 \
     --out-dir "$WORKDIR"
 
+# Convert ELF assembly to COFF
 python3 "$SCRIPT_DIR/../scripts/asm-convert.py" \
     "$WORKDIR/program.s" \
     "$WORKDIR/program-wince.s"
 
+# Assemble
 "${CROSS}-as" \
     -march=armv5te \
     -o "$WORKDIR/program.obj" \
     "$WORKDIR/program-wince.s"
 
+# Link
 "${CROSS}-ld" \
     --entry entry \
     -o "$WORKDIR/program.exe" \
@@ -56,6 +74,7 @@ python3 "$SCRIPT_DIR/../scripts/asm-convert.py" \
     -L"${SYSROOT}/lib" \
     -lcoredll
 
+# Strip executable
 "${CROSS}-strip" \
     --strip-all \
     -o "$OUTPUT" \

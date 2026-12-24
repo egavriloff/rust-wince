@@ -9,3 +9,6 @@ name = "hello-wince"
 path = "src/main.rs"
 test = false
 bench = false
+
+[dependencies]
+wince-sys = { path = "../../crates/wince-sys" }

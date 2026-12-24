@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "hello-wince"
 version = "0.1.0"
+dependencies = [
+ "wince-sys",
+]
+
+[[package]]
+name = "wince-sys"
+version = "0.1.0"

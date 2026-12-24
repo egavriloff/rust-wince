@@ -8,22 +8,10 @@ use alloc::format;
 use alloc::vec::Vec;
 
 use core::alloc::{GlobalAlloc, Layout};
-use core::ffi::c_void;
 use core::panic::PanicInfo;
 use core::ptr;
 
-unsafe extern "C" {
-    fn GetProcessHeap() -> *mut c_void;
-
-    fn HeapAlloc(heap: *mut c_void, flags: u32, size: usize) -> *mut c_void;
-
-    fn HeapFree(heap: *mut c_void, flags: u32, memory: *mut c_void) -> i32;
-
-    fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, flags: u32) -> i32;
-
-    fn GetTickCount() -> u32;
-    fn Sleep(milliseconds: u32);
-}
+use wince_sys::coredll::{GetProcessHeap, GetTickCount, HeapAlloc, HeapFree, MessageBoxW, Sleep};
 
 struct WinCeAllocator;
 
