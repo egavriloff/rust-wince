@@ -1,0 +1,89 @@
+use wince_sys::coredll::*;
+
+use super::File;
+use crate::io::{ErrorKind, Result};
+
+#[derive(Clone, Debug, Default)]
+pub struct OpenOptions {
+    read: bool,
+    write: bool,
+    append: bool,
+    truncate: bool,
+    create: bool,
+    create_new: bool,
+}
+
+impl OpenOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn read(&mut self, value: bool) -> &mut Self {
+        self.read = value;
+        self
+    }
+
+    pub fn write(&mut self, value: bool) -> &mut Self {
+        self.write = value;
+        self
+    }
+
+    pub fn append(&mut self, value: bool) -> &mut Self {
+        self.append = value;
+        self
+    }
+
+    pub fn truncate(&mut self, value: bool) -> &mut Self {
+        self.truncate = value;
+        self
+    }
+
+    pub fn create(&mut self, value: bool) -> &mut Self {
+        self.create = value;
+        self
+    }
+
+    pub fn create_new(&mut self, value: bool) -> &mut Self {
+        self.create_new = value;
+        self
+    }
+
+    pub fn open(&self, path: &str) -> Result<File> {
+        let writable = self.write || self.append;
+
+        if !self.read && !writable {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+
+        if !writable && (self.create || self.create_new || self.truncate) {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+
+        if self.append && self.truncate && !self.create_new {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+
+        let mut access = 0;
+
+        if self.read {
+            access |= GENERIC_READ;
+        }
+
+        if writable {
+            access |= GENERIC_WRITE;
+        }
+
+        let disposition = if self.create_new {
+            CREATE_NEW
+        } else {
+            match (self.create, self.truncate) {
+                (true, true) => CREATE_ALWAYS,
+                (true, false) => OPEN_ALWAYS,
+                (false, true) => TRUNCATE_EXISTING,
+                (false, false) => OPEN_EXISTING,
+            }
+        };
+
+        File::open_inner(path, access, disposition, self.append)
+    }
+}

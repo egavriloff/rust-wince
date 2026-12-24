@@ -1,4 +1,5 @@
 mod file;
+mod open_options;
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -6,6 +7,7 @@ use alloc::vec::Vec;
 use crate::io::{Error, ErrorKind, Read, Result, Write};
 
 pub use file::File;
+pub use open_options::OpenOptions;
 
 pub fn read(path: &str) -> Result<Vec<u8>> {
     let mut file = File::open(path)?;

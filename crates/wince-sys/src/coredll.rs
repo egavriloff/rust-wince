@@ -76,3 +76,21 @@ pub const ERROR_FILE_EXISTS: DWORD = 80;
 pub const ERROR_INVALID_PARAMETER: DWORD = 87;
 pub const ERROR_DISK_FULL: DWORD = 112;
 pub const ERROR_ALREADY_EXISTS: DWORD = 183;
+
+unsafe extern "system" {
+    pub fn SetLastError(dwErrCode: DWORD);
+
+    pub fn SetFilePointer(
+        hFile: HANDLE,
+        lDistanceToMove: i32,
+        lpDistanceToMoveHigh: *mut i32,
+        dwMoveMethod: DWORD,
+    ) -> DWORD;
+}
+
+pub const FILE_BEGIN: DWORD = 0;
+pub const FILE_CURRENT: DWORD = 1;
+pub const FILE_END: DWORD = 2;
+
+pub const INVALID_SET_FILE_POINTER: DWORD = 0xFFFFFFFF;
+pub const ERROR_SUCCESS: DWORD = 0;
