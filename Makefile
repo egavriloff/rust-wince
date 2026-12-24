@@ -5,8 +5,11 @@ CONTAINER := rust-wince-dev
 # Emulator
 EMULATOR_DIR := $(CURDIR)/target/emulator
 EMULATOR_INSTALL_DIR := $(CURDIR)/.local/emulator
+EMULATOR_IMAGES_DIR := $(EMULATOR_INSTALL_DIR)/images
+
 CERF_DIR := $(EMULATOR_DIR)/cerf
 CERF_BUILD_DIR := $(CERF_DIR)/build/Release/macos-arm64
+CERF_INSTALL_DIR := $(EMULATOR_INSTALL_DIR)/cerf
 
 .DEFAULT_GOAL := help
 
@@ -64,19 +67,21 @@ emulator-build:
 	python3 "$(CERF_DIR)/build.py"
 
 emulator-install:
-	test -d "$(CERF_BUILD_DIR)/CERF.app"
-	mkdir -p "$(EMULATOR_INSTALL_DIR)"
+	test -x "$(CERF_BUILD_DIR)/CERF.app/Contents/MacOS/CERF"
+	mkdir -p "$(CERF_INSTALL_DIR)" "$(EMULATOR_IMAGES_DIR)"
 	rsync -a \
 		--exclude='*.log' \
 		--exclude='ce_apps/' \
 		--exclude='devices/' \
 		--exclude='cerf.json' \
 		"$(CERF_BUILD_DIR)/" \
-		"$(EMULATOR_INSTALL_DIR)/"
+		"$(CERF_INSTALL_DIR)/"
 
 emulator-clean:
-	test -d "$(EMULATOR_INSTALL_DIR)/CERF.app"
-	rm -rf "$(EMULATOR_DIR)"
+	test -x "$(CERF_INSTALL_DIR)/CERF.app/Contents/MacOS/CERF"
+	rm -rf "$(CERF_DIR)" \
+		"$(EMULATOR_DIR)/vcpkg" \
+		"$(EMULATOR_DIR)/cache"
 
 emulator:
-	open "$(EMULATOR_INSTALL_DIR)/CERF.app"
+	open "$(CERF_INSTALL_DIR)/CERF.app"
