@@ -39,3 +39,13 @@ pub fn rename<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<()> {
 
     check(unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) })
 }
+
+pub fn copy<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<u64> {
+    let from = wide_path(from.as_ref())?;
+    let to = to.as_ref();
+    let wide_to = wide_path(to)?;
+
+    check(unsafe { CopyFileW(from.as_ptr(), wide_to.as_ptr(), FALSE) })?;
+
+    Ok(super::metadata(to)?.len())
+}

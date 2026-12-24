@@ -123,3 +123,11 @@ pub const FILE_ATTRIBUTE_ARCHIVE: DWORD = 0x00000020;
 
 pub const INVALID_FILE_ATTRIBUTES: DWORD = 0xFFFFFFFF;
 pub const ERROR_NO_MORE_FILES: DWORD = 18;
+
+unsafe extern "system" {
+    pub fn CopyFileW(
+        lpExistingFileName: LPCWSTR,
+        lpNewFileName: LPCWSTR,
+        bFailIfExists: BOOL,
+    ) -> BOOL;
+}

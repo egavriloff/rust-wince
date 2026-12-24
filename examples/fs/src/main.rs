@@ -20,6 +20,7 @@ fn test() -> Result<()> {
     let dir = PathBuf::from("\\rust-wince-test");
     let original = dir.join("original.md");
     let renamed = dir.join("заметки.md");
+    let copied = dir.join("copy.md");
     let content = "# Hello from Rust!";
 
     match fs::create_dir(&dir) {
@@ -39,6 +40,20 @@ fn test() -> Result<()> {
     fs::rename(&original, &renamed)?;
 
     check(fs::read_to_string(&renamed)? == content)?;
+
+    let copied_bytes = fs::copy(&renamed, &copied)?;
+
+    check(copied_bytes == content.len() as u64)?;
+    check(fs::read_to_string(&copied)? == content)?;
+
+    fs::write(&copied, "Old content")?;
+
+    let copied_bytes = fs::copy(&renamed, &copied)?;
+
+    check(copied_bytes == content.len() as u64)?;
+    check(fs::read_to_string(&copied)? == content)?;
+
+    fs::remove_file(&copied)?;
 
     let mut found = false;
     let mut count = 0;
@@ -66,6 +81,8 @@ fn test() -> Result<()> {
          Unicode filename: OK\n\
          Metadata: OK\n\
          Rename: OK\n\
+         Copy: OK\n\
+         Copy overwrite: OK\n\
          ReadDir: OK\n\
          Cleanup: OK\n\n\
          Entries: {}\n\
