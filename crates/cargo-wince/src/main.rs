@@ -1,0 +1,165 @@
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, ExitCode};
+
+const TARGET: &str = "armv5te-unknown-linux-gnueabi";
+const CROSS: &str = "arm-wince-mingw32ce";
+const DEFAULT_SYSROOT: &str = "/opt/wince/rust-sysroot";
+const WINCE_LIB: &str = "/opt/wince/arm-wince-mingw32ce/lib";
+
+fn run(command: &mut Command) -> Result<(), String> {
+    let status = command.status().map_err(|error| error.to_string())?;
+
+    if !status.success() {
+        return Err(format!("Command failed: {:?}", command));
+    }
+
+    Ok(())
+}
+
+fn build(package: &str) -> Result<(), String> {
+    let root = env::current_dir().map_err(|error| error.to_string())?;
+
+    let sysroot = env::var("WINCE_RUST_SYSROOT").unwrap_or_else(|_| DEFAULT_SYSROOT.to_owned());
+
+    let output_dir = root.join("target/wince/bin");
+    let build_dir = root.join("target/wince/build").join(package);
+
+    fs::create_dir_all(&output_dir).map_err(|error| error.to_string())?;
+
+    fs::create_dir_all(&build_dir).map_err(|error| error.to_string())?;
+
+    let assembly = build_dir.join("program.s");
+    let converted = build_dir.join("program-wince.s");
+    let object = build_dir.join("program.obj");
+    let executable = build_dir.join("program.exe");
+
+    let output = output_dir.join(format!("{package}.exe"));
+
+    let converter = root.join("toolchain/scripts/asm-convert.py");
+
+    let rustflags = format!(
+        "--sysroot {sysroot} \
+         -C relocation-model=static \
+         -C embed-bitcode=yes"
+    );
+
+    println!("Compiling {package}...");
+
+    run(Command::new("cargo")
+        .current_dir(&root)
+        .env("RUSTFLAGS", rustflags)
+        .args([
+            "rustc",
+            "--target",
+            TARGET,
+            "--release",
+            "-p",
+            package,
+            "--lib",
+            "--",
+        ])
+        .arg(format!("--emit=asm={},link", assembly.display()))
+        .args([
+            "-C",
+            "lto=fat",
+            "-C",
+            "codegen-units=1",
+            "-C",
+            "force-unwind-tables=no",
+        ]))?;
+
+    println!("Converting assembly...");
+
+    run(Command::new("python3")
+        .arg(&converter)
+        .arg(&assembly)
+        .arg(&converted))?;
+
+    println!("Assembling...");
+
+    run(Command::new(format!("{CROSS}-as"))
+        .arg("-march=armv5te")
+        .arg("-o")
+        .arg(&object)
+        .arg(&converted))?;
+
+    println!("Linking...");
+
+    run(Command::new(format!("{CROSS}-ld"))
+        .args(["--entry", "entry", "-o"])
+        .arg(&executable)
+        .arg(&object)
+        .args(["-L", WINCE_LIB, "-lcoredll"]))?;
+
+    println!("Stripping executable...");
+
+    run(Command::new(format!("{CROSS}-strip"))
+        .args(["--strip-all", "-o"])
+        .arg(&output)
+        .arg(&executable))?;
+
+    let size = fs::metadata(&output)
+        .map_err(|error| error.to_string())?
+        .len();
+
+    println!("Built: {} ({} bytes)", output.display(), size);
+
+    Ok(())
+}
+
+fn execute() -> Result<(), String> {
+    let mut args = env::args().skip(1).peekable();
+
+    if args.peek().is_some_and(|arg| arg == "wince") {
+        args.next();
+    }
+
+    match args.next().as_deref() {
+        Some("build") => {}
+        _ => {
+            return Err("Usage: cargo wince build -p <package> --release".to_owned());
+        }
+    }
+
+    let mut package = None;
+
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-p" | "--package" => {
+                package = Some(args.next().ok_or("Missing package name")?);
+            }
+            "--release" => {}
+            _ => {
+                return Err(format!("Unknown argument: {arg}"));
+            }
+        }
+    }
+
+    let package = package.ok_or("Package is required")?;
+
+    if package.is_empty()
+        || !package
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid package name".to_owned());
+    }
+
+    if !Path::new("Cargo.toml").is_file() {
+        return Err("Run cargo-wince from the workspace root".to_owned());
+    }
+
+    build(&package)
+}
+
+fn main() -> ExitCode {
+    match execute() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
