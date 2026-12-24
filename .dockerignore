@@ -1,0 +1,7 @@
+**
+!toolchain/
+!toolchain/sysroot/
+!toolchain/sysroot/**
+!crates/
+!crates/cargo-wince/
+!crates/cargo-wince/**

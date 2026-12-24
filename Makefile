@@ -33,10 +33,10 @@ help:
 # SDK targets
 
 build:
-	docker build -t $(IMAGE) ./toolchain
+	docker build -t $(IMAGE) -f toolchain/Dockerfile .
 
 rebuild:
-	docker build --no-cache -t $(IMAGE) ./toolchain
+	docker build --no-cache -t $(IMAGE) -f toolchain/Dockerfile .
 
 shell:
 	@if docker inspect $(CONTAINER) >/dev/null 2>&1; then \
