@@ -18,6 +18,62 @@ fn check(condition: bool) -> Result<()> {
     }
 }
 
+fn test_seek(path: &str) -> Result<()> {
+    use wince::io::{Seek, SeekFrom};
+
+    fs::write(path, b"0123456789abcdef")?;
+
+    let file = File::open(path)?;
+    let mut reader = BufReader::with_capacity(8, file);
+
+    let mut bytes = [0u8; 3];
+    reader.read_exact(&mut bytes)?;
+    check(&bytes == b"012")?;
+
+    check(reader.buffer().len() == 5)?;
+    check(reader.stream_position()? == 3)?;
+    check(reader.buffer().len() == 5)?;
+
+    check(reader.seek(SeekFrom::Current(2))? == 5)?;
+
+    let mut bytes = [0u8; 2];
+    reader.read_exact(&mut bytes)?;
+    check(&bytes == b"56")?;
+
+    check(reader.seek(SeekFrom::Current(-3))? == 4)?;
+    reader.read_exact(&mut bytes)?;
+    check(&bytes == b"45")?;
+
+    check(reader.seek(SeekFrom::End(-2))? == 14)?;
+    reader.read_exact(&mut bytes)?;
+    check(&bytes == b"ef")?;
+
+    reader.rewind()?;
+    check(reader.stream_position()? == 0)?;
+
+    drop(reader);
+
+    let file = File::create(path)?;
+    let mut writer = BufWriter::with_capacity(8, file);
+
+    writer.write_all(b"abc")?;
+    check(writer.buffer() == b"abc")?;
+
+    check(writer.seek(SeekFrom::Start(1))? == 1)?;
+    check(writer.buffer().is_empty())?;
+
+    writer.write_all(b"Z")?;
+    check(writer.seek(SeekFrom::End(0))? == 3)?;
+
+    writer.write_all(b"!")?;
+    writer.flush()?;
+    drop(writer);
+
+    check(fs::read_to_string(path)? == "aZc!")?;
+
+    Ok(())
+}
+
 fn test() -> Result<()> {
     let path = "\\rust-wince-io-test.txt";
     let content = "First line\nВторая строка\nLast line";
@@ -146,6 +202,7 @@ fn test() -> Result<()> {
     check(fs::read_to_string(copy_path)? == content)?;
 
     fs::remove_file(copy_path)?;
+    test_seek(path)?;
     fs::remove_file(path)?;
 
     wince::text_dialog(
@@ -166,6 +223,8 @@ fn test() -> Result<()> {
          Lines: OK\n\
          ReadToString: OK\n\
          IoCopy: OK\n\
+         BufReader Seek: OK\n\
+         BufWriter Seek: OK\n\
          Cleanup: OK",
     )?;
 

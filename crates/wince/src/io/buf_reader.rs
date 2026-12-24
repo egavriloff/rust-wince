@@ -83,3 +83,43 @@ impl<R: Read> BufRead for BufReader<R> {
         self.pos += amount.min(self.cap - self.pos);
     }
 }
+
+impl<R: Read + super::Seek> super::Seek for BufReader<R> {
+    fn seek(&mut self, pos: super::SeekFrom) -> Result<u64> {
+        use super::SeekFrom;
+
+        let pos = match pos {
+            SeekFrom::Current(offset) => {
+                let unread = (self.cap - self.pos) as i64;
+
+                match offset.checked_sub(unread) {
+                    Some(offset) => SeekFrom::Current(offset),
+                    None => {
+                        self.inner.seek(SeekFrom::Current(-unread))?;
+                        self.pos = 0;
+                        self.cap = 0;
+
+                        SeekFrom::Current(offset)
+                    }
+                }
+            }
+            other => other,
+        };
+
+        let position = self.inner.seek(pos)?;
+
+        self.pos = 0;
+        self.cap = 0;
+
+        Ok(position)
+    }
+
+    fn stream_position(&mut self) -> Result<u64> {
+        let position = self.inner.stream_position()?;
+        let unread = (self.cap - self.pos) as u64;
+
+        position
+            .checked_sub(unread)
+            .ok_or_else(|| super::ErrorKind::InvalidData.into())
+    }
+}

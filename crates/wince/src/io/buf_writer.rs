@@ -95,3 +95,10 @@ impl<W: Write> Drop for BufWriter<W> {
         let _ = self.flush_buf();
     }
 }
+
+impl<W: Write + super::Seek> super::Seek for BufWriter<W> {
+    fn seek(&mut self, pos: super::SeekFrom) -> Result<u64> {
+        self.flush_buf()?;
+        self.inner.seek(pos)
+    }
+}
