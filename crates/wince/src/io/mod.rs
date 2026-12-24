@@ -1,5 +1,6 @@
 mod buf_read;
 mod buf_reader;
+mod buf_writer;
 mod error;
 mod read;
 mod seek;
@@ -15,3 +16,5 @@ pub type Result<T> = core::result::Result<T, Error>;
 pub use buf_read::BufRead;
 
 pub use buf_reader::BufReader;
+
+pub use buf_writer::BufWriter;

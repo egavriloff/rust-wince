@@ -8,7 +8,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use wince::fs::{self, File};
-use wince::io::{BufRead, BufReader, ErrorKind, Read, Result};
+use wince::io::{BufRead, BufReader, BufWriter, ErrorKind, Read, Result, Write};
 
 fn check(condition: bool) -> Result<()> {
     if condition {
@@ -70,6 +70,33 @@ fn test() -> Result<()> {
 
     drop(reader);
 
+    let file = File::create(path)?;
+    let mut writer = BufWriter::with_capacity(8, file);
+
+    check(writer.capacity() == 8)?;
+
+    writer.write_all(b"abc")?;
+    check(writer.buffer() == b"abc")?;
+
+    writer.write_all(b"def")?;
+    check(writer.buffer() == b"abcdef")?;
+
+    writer.write_all(b"ghi")?;
+    check(writer.buffer() == b"ghi")?;
+
+    writer.flush()?;
+    check(writer.buffer().is_empty())?;
+
+    writer.write_all(b"0123456789")?;
+    check(writer.buffer().is_empty())?;
+
+    writer.write_all(b"END")?;
+    check(writer.buffer() == b"END")?;
+
+    drop(writer);
+
+    check(fs::read_to_string(path)? == "abcdefghi0123456789END")?;
+
     fs::remove_file(path)?;
 
     wince::message_box(
@@ -81,6 +108,11 @@ fn test() -> Result<()> {
          ReadUntil: OK\n\
          ReadToEnd: OK\n\
          EOF: OK\n\
+         BufWriter: OK\n\
+         Auto flush: OK\n\
+         Explicit flush: OK\n\
+         Direct write: OK\n\
+         Drop flush: OK\n\
          Cleanup: OK",
     );
 
