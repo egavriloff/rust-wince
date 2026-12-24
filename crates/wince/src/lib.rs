@@ -5,6 +5,7 @@ extern crate wince_runtime;
 
 mod dialog;
 
+pub mod fs;
 pub mod io;
 
 pub use dialog::message_box;

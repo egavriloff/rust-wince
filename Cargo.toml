@@ -7,6 +7,7 @@ members = [
     "crates/wince-sys",
     "crates/wince-runtime",
     "examples/hello",
+    "examples/fs",
 ]
 
 [profile.dev]
