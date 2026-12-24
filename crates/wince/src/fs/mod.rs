@@ -14,7 +14,9 @@ use crate::path::Path;
 pub use file::File;
 pub use metadata::{Metadata, metadata};
 pub use open_options::OpenOptions;
-pub use operations::{copy, create_dir, remove_dir, remove_file, rename};
+pub use operations::{
+    copy, create_dir, create_dir_all, remove_dir, remove_dir_all, remove_file, rename,
+};
 pub use read_dir::{DirEntry, ReadDir, read_dir};
 
 pub fn read<P: AsRef<Path>>(path: P) -> Result<Vec<u8>> {

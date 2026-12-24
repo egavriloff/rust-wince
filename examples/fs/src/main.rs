@@ -72,6 +72,30 @@ fn test() -> Result<()> {
 
     check(found)?;
 
+    let nested = dir.join("nested");
+    let deep = nested.join("level2").join("level3");
+
+    fs::create_dir_all(&deep)?;
+    check(fs::metadata(&deep)?.is_dir())?;
+
+    fs::create_dir_all(&deep)?;
+
+    let nested_file = nested.join("first.md");
+    let deep_file = deep.join("second.md");
+
+    fs::write(&nested_file, "First file")?;
+    fs::write(&deep_file, "Second file")?;
+
+    check(fs::read_to_string(&deep_file)? == "Second file")?;
+
+    fs::remove_dir_all(&nested)?;
+
+    match fs::metadata(&nested) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+        Ok(_) => return Err(ErrorKind::InvalidData.into()),
+    }
+
     fs::remove_file(&renamed)?;
     fs::remove_dir(&dir)?;
 
@@ -84,6 +108,8 @@ fn test() -> Result<()> {
          Copy: OK\n\
          Copy overwrite: OK\n\
          ReadDir: OK\n\
+         CreateDirAll: OK\n\
+         RemoveDirAll: OK\n\
          Cleanup: OK\n\n\
          Entries: {}\n\
          File size: {} bytes",

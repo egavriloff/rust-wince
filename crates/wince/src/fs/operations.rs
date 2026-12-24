@@ -49,3 +49,59 @@ pub fn copy<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<u64> {
 
     Ok(super::metadata(to)?.len())
 }
+
+pub fn create_dir_all<P: AsRef<Path>>(path: P) -> Result<()> {
+    use crate::path::{PathBuf, is_separator};
+
+    let path = path.as_ref();
+    let mut current = PathBuf::new();
+
+    if path.is_absolute() {
+        current.push("\\");
+    }
+
+    for component in path.as_str().split(is_separator) {
+        if component.is_empty() || component == "." {
+            continue;
+        }
+
+        current.push(component);
+
+        match create_dir(&current) {
+            Ok(()) => {}
+            Err(error) => {
+                let wide = wide_path(current.as_path())?;
+                let attributes = unsafe { GetFileAttributesW(wide.as_ptr()) };
+
+                if attributes == INVALID_FILE_ATTRIBUTES
+                    || attributes & FILE_ATTRIBUTE_DIRECTORY == 0
+                {
+                    return Err(error);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub fn remove_dir_all<P: AsRef<Path>>(path: P) -> Result<()> {
+    let path = path.as_ref();
+
+    if path.file_name().is_none() {
+        return Err(crate::io::ErrorKind::InvalidInput.into());
+    }
+
+    for entry in super::read_dir(path)? {
+        let entry = entry?;
+        let metadata = entry.metadata()?;
+
+        if metadata.is_dir() {
+            remove_dir_all(entry.path())?;
+        } else {
+            remove_file(entry.path())?;
+        }
+    }
+
+    remove_dir(path)
+}

@@ -49,7 +49,13 @@ pub fn metadata<P: AsRef<Path>>(path: P) -> Result<Metadata> {
     let handle = unsafe { FindFirstFileW(path.as_ptr(), data.as_mut_ptr()) };
 
     if handle == INVALID_HANDLE_VALUE {
-        return Err(Error::last_os_error());
+        let error = Error::last_os_error();
+
+        if error.raw_os_error() == Some(ERROR_NO_MORE_FILES as i32) {
+            return Err(crate::io::ErrorKind::NotFound.into());
+        }
+
+        return Err(error);
     }
 
     unsafe {
