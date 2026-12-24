@@ -2,6 +2,8 @@
 resolver = "3"
 members = [
     "crates/cargo-wince",
+    "crates/wince",
+    "crates/wince-macros",
     "crates/wince-sys",
     "crates/wince-runtime",
     "examples/hello",

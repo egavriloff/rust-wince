@@ -10,9 +10,21 @@ version = "0.1.0"
 name = "hello-wince"
 version = "0.1.0"
 dependencies = [
+ "wince",
+]
+
+[[package]]
+name = "wince"
+version = "0.1.0"
+dependencies = [
+ "wince-macros",
  "wince-runtime",
  "wince-sys",
 ]
+
+[[package]]
+name = "wince-macros"
+version = "0.1.0"
 
 [[package]]
 name = "wince-runtime"
