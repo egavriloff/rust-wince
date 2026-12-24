@@ -1,0 +1,13 @@
+[package]
+name = "wince-sysroot"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[profile.release]
+panic = "abort"
+
+[workspace]
