@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+mod edge_cases;
+
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -203,6 +205,8 @@ fn test() -> Result<()> {
 
     fs::remove_file(copy_path)?;
     test_seek(path)?;
+    edge_cases::test_read()?;
+    edge_cases::test_write()?;
     fs::remove_file(path)?;
 
     wince::text_dialog(
@@ -225,6 +229,8 @@ fn test() -> Result<()> {
          IoCopy: OK\n\
          BufReader Seek: OK\n\
          BufWriter Seek: OK\n\
+         Read edge cases: OK\n\
+         Write edge cases: OK\n\
          Cleanup: OK",
     )?;
 
