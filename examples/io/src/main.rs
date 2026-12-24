@@ -97,9 +97,59 @@ fn test() -> Result<()> {
 
     check(fs::read_to_string(path)? == "abcdefghi0123456789END")?;
 
+    let content = "First\r\nВторая\n\nLast";
+
+    fs::write(path, content)?;
+
+    let file = File::open(path)?;
+    let reader = BufReader::with_capacity(8, file);
+    let mut lines = reader.lines();
+
+    for expected in ["First", "Вторая", "", "Last"] {
+        let line = lines.next().ok_or(ErrorKind::UnexpectedEof)??;
+
+        check(line == expected)?;
+    }
+
+    check(lines.next().is_none())?;
+
+    drop(lines);
+
+    let file = File::open(path)?;
+    let mut reader = BufReader::new(file);
+    let mut text = String::from("Prefix: ");
+
+    let count = reader.read_to_string(&mut text)?;
+
+    check(count == content.len())?;
+    check(text == format!("Prefix: {}", content))?;
+
+    drop(reader);
+
+    let copy_path = "\\rust-wince-io-copy.txt";
+
+    let file = File::open(path)?;
+    let mut reader = BufReader::new(file);
+
+    let file = File::create(copy_path)?;
+    let mut writer = BufWriter::new(file);
+
+    let count = wince::io::copy(&mut reader, &mut writer)?;
+
+    check(count == content.len() as u64)?;
+
+    writer.flush()?;
+
+    drop(writer);
+    drop(reader);
+
+    check(fs::read_to_string(copy_path)? == content)?;
+
+    fs::remove_file(copy_path)?;
     fs::remove_file(path)?;
 
-    wince::message_box(
+    wince::text_dialog(
+        "Buffered I/O tests",
         "Buffered I/O test: OK\n\n\
          BufReader: OK\n\
          Custom capacity: OK\n\
@@ -113,8 +163,11 @@ fn test() -> Result<()> {
          Explicit flush: OK\n\
          Direct write: OK\n\
          Drop flush: OK\n\
+         Lines: OK\n\
+         ReadToString: OK\n\
+         IoCopy: OK\n\
          Cleanup: OK",
-    );
+    )?;
 
     Ok(())
 }
