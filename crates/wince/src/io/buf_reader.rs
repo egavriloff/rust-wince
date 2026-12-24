@@ -17,6 +17,10 @@ impl<R: Read> BufReader<R> {
         Self::with_capacity(DEFAULT_BUF_SIZE, inner)
     }
 
+    /// Creates a buffered reader with the specified capacity.
+    ///
+    /// A zero capacity allows direct reads, but `fill_buf`
+    /// returns an empty slice and line-based reads report EOF.
     pub fn with_capacity(capacity: usize, inner: R) -> Self {
         Self {
             inner,

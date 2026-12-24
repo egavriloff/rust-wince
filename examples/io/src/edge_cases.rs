@@ -158,3 +158,38 @@ pub fn test_write() -> Result<()> {
 
     Ok(())
 }
+
+pub fn test_zero_capacity() -> Result<()> {
+    use super::check;
+    use wince::io::{BufRead, BufReader};
+
+    let inner = PartialReader::new(b"abcdef");
+    let mut reader = BufReader::with_capacity(0, inner);
+
+    check(reader.capacity() == 0)?;
+
+    let mut line = String::new();
+
+    check(reader.read_line(&mut line)? == 0)?;
+    check(line.is_empty())?;
+    check(reader.fill_buf()?.is_empty())?;
+
+    let mut bytes = [0u8; 6];
+
+    reader.read_exact(&mut bytes)?;
+    check(&bytes == b"abcdef")?;
+
+    let inner = PartialWriter::new();
+    let mut writer = BufWriter::with_capacity(0, inner);
+
+    check(writer.capacity() == 0)?;
+
+    writer.write_all(b"abcdef")?;
+
+    check(writer.buffer().is_empty())?;
+    check(writer.get_ref().data == b"abcdef")?;
+
+    writer.flush()?;
+
+    Ok(())
+}

@@ -207,6 +207,7 @@ fn test() -> Result<()> {
     test_seek(path)?;
     edge_cases::test_read()?;
     edge_cases::test_write()?;
+    edge_cases::test_zero_capacity()?;
     fs::remove_file(path)?;
 
     wince::text_dialog(
@@ -231,6 +232,7 @@ fn test() -> Result<()> {
          BufWriter Seek: OK\n\
          Read edge cases: OK\n\
          Write edge cases: OK\n\
+         Zero capacity: OK\n\
          Cleanup: OK",
     )?;
 
