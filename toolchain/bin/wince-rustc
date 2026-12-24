@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+    echo "Usage: wince-rustc <source.rs> <output.exe>"
+    exit 1
+fi
+
+SOURCE="$1"
+OUTPUT="$2"
+
+TARGET="armv5te-unknown-linux-gnueabi"
+CROSS="arm-wince-mingw32ce"
+SYSROOT="/opt/wince/${CROSS}"
+
+WORKDIR="$(mktemp -d /tmp/wince-rustc.XXXXXXXX)"
+
+echo "Working directory: $WORKDIR"
+
+mkdir -p "$(dirname "$OUTPUT")"
+
+rustc "$SOURCE" \
+    --edition=2024 \
+    --crate-name=program \
+    --target="$TARGET" \
+    --emit=asm,link \
+    --crate-type=staticlib \
+    -C debuginfo=0 \
+    -C opt-level=2 \
+    -C panic=abort \
+    -C relocation-model=static \
+    -C lto=fat \
+    -C codegen-units=1 \
+    --out-dir "$WORKDIR"
+
+sed -E \
+    -e '/^[[:space:]]*\.section[[:space:]]+\.debug_/,$d' \
+    -e '/^[[:space:]]*\.(file|loc)([[:space:]]|$)/d' \
+    -e '/^[[:space:]]*\.cfi_/d' \
+    -e '/^[[:space:]]*\.(eabi_attribute|type|size|fnstart|fnend|cantunwind|ident|addrsig|save|setfp|pad|hidden)([[:space:]]|$)/d' \
+    -e '/^[[:space:]]*\.section.*\.note\.GNU-stack/d' \
+    -e 's/^[[:space:]]*\.section[[:space:]]+\.text.*/\t.text/' \
+    -e 's/^[[:space:]]*\.section[[:space:]]+\.rodata.*/\t.section .rdata,"dr"/' \
+    -e 's/^[[:space:]]*\.section[[:space:]]+\.data\.rel\.ro.*/\t.section .rdata,"dr"/' \
+    "$WORKDIR/program.s" > "$WORKDIR/program-wince.s"
+
+"${CROSS}-as" \
+    -march=armv5te \
+    -o "$WORKDIR/program.obj" \
+    "$WORKDIR/program-wince.s"
+
+"${CROSS}-ld" \
+    --entry entry \
+    -o "$WORKDIR/program.exe" \
+    "$WORKDIR/program.obj" \
+    -L"${SYSROOT}/lib" \
+    -lcoredll
+
+"${CROSS}-strip" \
+    --strip-all \
+    -o "$OUTPUT" \
+    "$WORKDIR/program.exe"
+
+echo "Built: $OUTPUT"
