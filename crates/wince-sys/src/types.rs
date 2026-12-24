@@ -22,3 +22,24 @@ pub type LPDWORD = *mut DWORD;
 pub type LPSECURITY_ATTRIBUTES = LPVOID;
 
 pub const INVALID_HANDLE_VALUE: HANDLE = -1isize as HANDLE;
+
+pub const MAX_PATH: usize = 260;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FILETIME {
+    pub dwLowDateTime: DWORD,
+    pub dwHighDateTime: DWORD,
+}
+
+#[repr(C)]
+pub struct WIN32_FIND_DATAW {
+    pub dwFileAttributes: DWORD,
+    pub ftCreationTime: FILETIME,
+    pub ftLastAccessTime: FILETIME,
+    pub ftLastWriteTime: FILETIME,
+    pub nFileSizeHigh: DWORD,
+    pub nFileSizeLow: DWORD,
+    pub dwOID: DWORD,
+    pub cFileName: [WCHAR; MAX_PATH],
+}

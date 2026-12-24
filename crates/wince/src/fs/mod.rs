@@ -1,5 +1,9 @@
 mod file;
+mod metadata;
 mod open_options;
+mod operations;
+mod path;
+mod read_dir;
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -7,7 +11,10 @@ use alloc::vec::Vec;
 use crate::io::{Error, ErrorKind, Read, Result, Write};
 
 pub use file::File;
+pub use metadata::{Metadata, metadata};
 pub use open_options::OpenOptions;
+pub use operations::{create_dir, remove_dir, remove_file, rename};
+pub use read_dir::{DirEntry, ReadDir, read_dir};
 
 pub fn read(path: &str) -> Result<Vec<u8>> {
     let mut file = File::open(path)?;

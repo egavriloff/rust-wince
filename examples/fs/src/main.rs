@@ -4,8 +4,8 @@
 extern crate alloc;
 
 use alloc::format;
-use wince::fs::{self, File, OpenOptions};
-use wince::io::{ErrorKind, Read, Result, Seek, SeekFrom, Write};
+use wince::fs;
+use wince::io::{ErrorKind, Result};
 
 fn check(condition: bool) -> Result<()> {
     if condition {
@@ -16,51 +16,61 @@ fn check(condition: bool) -> Result<()> {
 }
 
 fn test() -> Result<()> {
-    let path = "\\rust-wince-test.md";
+    let dir = "\\rust-wince-test";
+    let original = "\\rust-wince-test\\original.md";
+    let renamed = "\\rust-wince-test\\renamed.md";
+    let content = "# Hello from Rust!";
 
-    fs::write(path, "Hello, Windows CE!")?;
-
-    {
-        let mut file = OpenOptions::new().append(true).open(path)?;
-
-        file.write_all(b"\r\nWritten from Rust.")?;
-        file.sync_all()?;
+    match fs::create_dir(dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
     }
 
-    {
-        let mut file = File::options().read(true).write(true).open(path)?;
+    fs::write(original, content)?;
 
-        file.seek(SeekFrom::Start(0))?;
-        file.write_all(b"Rust!")?;
+    let metadata = fs::metadata(original)?;
 
-        file.rewind()?;
+    check(metadata.is_file())?;
+    check(metadata.len() == content.len() as u64)?;
+    check(fs::metadata(dir)?.is_dir())?;
 
-        let mut header = [0u8; 5];
-        file.read_exact(&mut header)?;
+    fs::rename(original, renamed)?;
 
-        check(&header == b"Rust!")?;
-        check(file.stream_position()? == 5)?;
+    check(fs::read_to_string(renamed)? == content)?;
 
-        let end = file.seek(SeekFrom::End(0))?;
-        check(end == 38)?;
+    let mut found = false;
+    let mut count = 0;
 
-        file.sync_all()?;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+
+        count += 1;
+
+        if entry.file_name() == "renamed.md" {
+            check(entry.metadata()?.is_file())?;
+            check(entry.path() == renamed)?;
+            found = true;
+        }
     }
 
-    let content = fs::read_to_string(path)?;
+    check(found)?;
 
-    check(content == "Rust!, Windows CE!\r\nWritten from Rust.")?;
+    fs::remove_file(renamed)?;
+    fs::remove_dir(dir)?;
 
     wince::message_box(&format!(
         "Filesystem test: OK\n\n\
-         OpenOptions: OK\n\
-         Append: OK\n\
-         Seek: OK\n\
-         Read/Write: OK\n\
-         Sync: OK\n\n\
-         {} bytes\n\n{}",
-        content.len(),
-        content
+         Create directory: OK\n\
+         Metadata: OK\n\
+         Rename: OK\n\
+         ReadDir: OK\n\
+         Remove file: OK\n\
+         Remove directory: OK\n\n\
+         Entries: {}\n\
+         File size: {} bytes",
+        count,
+        metadata.len(),
     ));
 
     Ok(())
