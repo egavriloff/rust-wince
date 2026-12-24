@@ -11,3 +11,7 @@ pub mod path;
 
 pub use dialog::message_box;
 pub use wince_macros::main;
+
+mod text_dialog;
+
+pub use text_dialog::text_dialog;

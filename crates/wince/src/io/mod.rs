@@ -1,7 +1,9 @@
 mod buf_read;
 mod buf_reader;
 mod buf_writer;
+mod copy;
 mod error;
+mod lines;
 mod read;
 mod seek;
 mod write;
@@ -18,3 +20,7 @@ pub use buf_read::BufRead;
 pub use buf_reader::BufReader;
 
 pub use buf_writer::BufWriter;
+
+pub use lines::Lines;
+
+pub use copy::copy;

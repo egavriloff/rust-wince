@@ -4,6 +4,13 @@ use alloc::vec::Vec;
 use super::{ErrorKind, Read, Result};
 
 pub trait BufRead: Read {
+    fn lines(self) -> super::Lines<Self>
+    where
+        Self: Sized,
+    {
+        super::Lines { inner: self }
+    }
+
     fn fill_buf(&mut self) -> Result<&[u8]>;
 
     fn consume(&mut self, amount: usize);

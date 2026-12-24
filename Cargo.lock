@@ -7,6 +7,13 @@ name = "cargo-wince"
 version = "0.1.0"
 
 [[package]]
+name = "dialog-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+]
+
+[[package]]
 name = "fs-wince"
 version = "0.1.0"
 dependencies = [

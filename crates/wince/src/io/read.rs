@@ -1,8 +1,20 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::{ErrorKind, Result};
 
 pub trait Read {
+    fn read_to_string(&mut self, buf: &mut String) -> Result<usize> {
+        let mut bytes = Vec::new();
+        let count = self.read_to_end(&mut bytes)?;
+
+        let text = core::str::from_utf8(&bytes).map_err(|_| ErrorKind::InvalidData)?;
+
+        buf.push_str(text);
+
+        Ok(count)
+    }
+
     fn read(&mut self, buf: &mut [u8]) -> Result<usize>;
 
     fn read_exact(&mut self, mut buf: &mut [u8]) -> Result<()> {
