@@ -1,4 +1,5 @@
-use alloc::vec::Vec;
+use super::path::wide_path;
+use crate::path::Path;
 use core::ptr;
 
 use wince_sys::coredll::*;
@@ -13,11 +14,11 @@ pub struct File {
 }
 
 impl File {
-    pub fn open(path: &str) -> Result<Self> {
+    pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
         OpenOptions::new().read(true).open(path)
     }
 
-    pub fn create(path: &str) -> Result<Self> {
+    pub fn create<P: AsRef<Path>>(path: P) -> Result<Self> {
         OpenOptions::new()
             .write(true)
             .create(true)
@@ -30,16 +31,12 @@ impl File {
     }
 
     pub(super) fn open_inner(
-        path: &str,
+        path: &Path,
         access: DWORD,
         disposition: DWORD,
         append: bool,
     ) -> Result<Self> {
-        if path.is_empty() || path.contains('\0') {
-            return Err(ErrorKind::InvalidInput.into());
-        }
-
-        let path: Vec<u16> = path.encode_utf16().chain(core::iter::once(0)).collect();
+        let path = wide_path(path)?;
 
         let handle = unsafe {
             CreateFileW(

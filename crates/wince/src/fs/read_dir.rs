@@ -1,3 +1,4 @@
+use crate::path::{Path, PathBuf};
 use alloc::string::String;
 use core::mem::MaybeUninit;
 
@@ -9,7 +10,7 @@ use super::path::wide_path;
 use crate::io::{Error, ErrorKind, Result};
 
 pub struct DirEntry {
-    parent: String,
+    parent: PathBuf,
     name: String,
     metadata: Metadata,
 }
@@ -19,15 +20,8 @@ impl DirEntry {
         self.name.clone()
     }
 
-    pub fn path(&self) -> String {
-        let mut path = self.parent.clone();
-
-        if !path.ends_with('\\') {
-            path.push('\\');
-        }
-
-        path.push_str(&self.name);
-        path
+    pub fn path(&self) -> PathBuf {
+        self.parent.join(&self.name)
     }
 
     pub fn metadata(&self) -> Result<Metadata> {
@@ -37,7 +31,7 @@ impl DirEntry {
 
 pub struct ReadDir {
     handle: HANDLE,
-    parent: String,
+    parent: PathBuf,
     first: Option<WIN32_FIND_DATAW>,
     finished: bool,
 }
@@ -108,7 +102,8 @@ impl Drop for ReadDir {
     }
 }
 
-pub fn read_dir(path: &str) -> Result<ReadDir> {
+pub fn read_dir<P: AsRef<Path>>(path: P) -> Result<ReadDir> {
+    let path = path.as_ref();
     let wide = wide_path(path)?;
 
     let attributes = unsafe { GetFileAttributesW(wide.as_ptr()) };
@@ -121,15 +116,8 @@ pub fn read_dir(path: &str) -> Result<ReadDir> {
         return Err(ErrorKind::InvalidInput.into());
     }
 
-    let mut pattern = String::from(path);
-
-    if !pattern.ends_with('\\') {
-        pattern.push('\\');
-    }
-
-    pattern.push('*');
-
-    let pattern = wide_path(&pattern)?;
+    let pattern = path.join("*");
+    let pattern = wide_path(pattern.as_path())?;
     let mut data = MaybeUninit::<WIN32_FIND_DATAW>::zeroed();
 
     let handle = unsafe { FindFirstFileW(pattern.as_ptr(), data.as_mut_ptr()) };
@@ -140,7 +128,7 @@ pub fn read_dir(path: &str) -> Result<ReadDir> {
         if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32) {
             return Ok(ReadDir {
                 handle,
-                parent: String::from(path),
+                parent: path.to_path_buf(),
                 first: None,
                 finished: true,
             });
@@ -151,7 +139,7 @@ pub fn read_dir(path: &str) -> Result<ReadDir> {
 
     Ok(ReadDir {
         handle,
-        parent: String::from(path),
+        parent: path.to_path_buf(),
         first: Some(unsafe { data.assume_init() }),
         finished: false,
     })

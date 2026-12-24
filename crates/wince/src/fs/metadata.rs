@@ -1,3 +1,4 @@
+use crate::path::Path;
 use core::mem::MaybeUninit;
 
 use wince_sys::coredll::*;
@@ -41,8 +42,8 @@ impl Metadata {
     }
 }
 
-pub fn metadata(path: &str) -> Result<Metadata> {
-    let path = wide_path(path)?;
+pub fn metadata<P: AsRef<Path>>(path: P) -> Result<Metadata> {
+    let path = wide_path(path.as_ref())?;
     let mut data = MaybeUninit::<WIN32_FIND_DATAW>::zeroed();
 
     let handle = unsafe { FindFirstFileW(path.as_ptr(), data.as_mut_ptr()) };

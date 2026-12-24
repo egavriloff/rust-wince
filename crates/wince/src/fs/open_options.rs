@@ -1,3 +1,4 @@
+use crate::path::Path;
 use wince_sys::coredll::*;
 
 use super::File;
@@ -48,7 +49,7 @@ impl OpenOptions {
         self
     }
 
-    pub fn open(&self, path: &str) -> Result<File> {
+    pub fn open<P: AsRef<Path>>(&self, path: P) -> Result<File> {
         let writable = self.write || self.append;
 
         if !self.read && !writable {
@@ -84,6 +85,6 @@ impl OpenOptions {
             }
         };
 
-        File::open_inner(path, access, disposition, self.append)
+        File::open_inner(path.as_ref(), access, disposition, self.append)
     }
 }

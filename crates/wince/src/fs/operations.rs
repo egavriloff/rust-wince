@@ -1,3 +1,4 @@
+use crate::path::Path;
 use core::ptr;
 
 use wince_sys::coredll::*;
@@ -14,27 +15,27 @@ fn check(result: BOOL) -> Result<()> {
     }
 }
 
-pub fn create_dir(path: &str) -> Result<()> {
-    let path = wide_path(path)?;
+pub fn create_dir<P: AsRef<Path>>(path: P) -> Result<()> {
+    let path = wide_path(path.as_ref())?;
 
     check(unsafe { CreateDirectoryW(path.as_ptr(), ptr::null_mut()) })
 }
 
-pub fn remove_dir(path: &str) -> Result<()> {
-    let path = wide_path(path)?;
+pub fn remove_dir<P: AsRef<Path>>(path: P) -> Result<()> {
+    let path = wide_path(path.as_ref())?;
 
     check(unsafe { RemoveDirectoryW(path.as_ptr()) })
 }
 
-pub fn remove_file(path: &str) -> Result<()> {
-    let path = wide_path(path)?;
+pub fn remove_file<P: AsRef<Path>>(path: P) -> Result<()> {
+    let path = wide_path(path.as_ref())?;
 
     check(unsafe { DeleteFileW(path.as_ptr()) })
 }
 
-pub fn rename(from: &str, to: &str) -> Result<()> {
-    let from = wide_path(from)?;
-    let to = wide_path(to)?;
+pub fn rename<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<()> {
+    let from = wide_path(from.as_ref())?;
+    let to = wide_path(to.as_ref())?;
 
     check(unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) })
 }
