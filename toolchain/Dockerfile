@@ -100,7 +100,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     | sh -s -- -y --profile minimal --default-toolchain "${RUST_VERSION}"
 
 RUN rustup target add "${RUST_TARGET}" \
-    && rustup component add rust-src
+    && rustup component add rust-src rustfmt
 
 COPY toolchain/sysroot/ /tmp/sysroot/
 
