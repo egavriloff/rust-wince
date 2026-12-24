@@ -17,3 +17,8 @@ pub type LPCWSTR = *const WCHAR;
 
 pub const FALSE: BOOL = 0;
 pub const TRUE: BOOL = 1;
+
+pub type LPDWORD = *mut DWORD;
+pub type LPSECURITY_ATTRIBUTES = LPVOID;
+
+pub const INVALID_HANDLE_VALUE: HANDLE = -1isize as HANDLE;
