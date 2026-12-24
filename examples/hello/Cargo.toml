@@ -3,10 +3,11 @@ name = "hello-wince"
 version = "0.1.0"
 edition = "2024"
 publish = false
+autobins = false
 
-[[bin]]
-name = "hello-wince"
+[lib]
 path = "src/main.rs"
+crate-type = ["staticlib"]
 test = false
 bench = false
 
