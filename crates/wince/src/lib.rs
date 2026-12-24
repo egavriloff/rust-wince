@@ -7,6 +7,7 @@ mod dialog;
 
 pub mod fs;
 pub mod io;
+pub mod path;
 
 pub use dialog::message_box;
 pub use wince_macros::main;
