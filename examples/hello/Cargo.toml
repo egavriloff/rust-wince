@@ -12,3 +12,4 @@ bench = false
 
 [dependencies]
 wince-sys = { path = "../../crates/wince-sys" }
+wince-runtime = { path = "../../crates/wince-runtime" }

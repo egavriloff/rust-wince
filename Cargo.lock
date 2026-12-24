@@ -6,6 +6,14 @@ version = 4
 name = "hello-wince"
 version = "0.1.0"
 dependencies = [
+ "wince-runtime",
+ "wince-sys",
+]
+
+[[package]]
+name = "wince-runtime"
+version = "0.1.0"
+dependencies = [
  "wince-sys",
 ]
 

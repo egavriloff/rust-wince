@@ -37,6 +37,21 @@ rustc "$SCRIPT_DIR/../../crates/wince-sys/src/lib.rs" \
     -C embed-bitcode=yes \
     --out-dir "$WORKDIR"
 
+# Build wince-runtime
+rustc "$SCRIPT_DIR/../../crates/wince-runtime/src/lib.rs" \
+    --sysroot "$RUST_SYSROOT" \
+    --edition=2024 \
+    --crate-name=wince_runtime \
+    --crate-type=rlib \
+    --target="$TARGET" \
+    --extern wince_sys="$WORKDIR/libwince_sys.rlib" \
+    -L "dependency=$WORKDIR" \
+    -C opt-level=2 \
+    -C panic=abort \
+    -C relocation-model=static \
+    -C embed-bitcode=yes \
+    --out-dir "$WORKDIR"
+
 # Compile application
 rustc "$SOURCE" \
     --sysroot "$RUST_SYSROOT" \
@@ -44,6 +59,8 @@ rustc "$SOURCE" \
     --crate-name=program \
     --target="$TARGET" \
     --extern wince_sys="$WORKDIR/libwince_sys.rlib" \
+    --extern wince_runtime="$WORKDIR/libwince_runtime.rlib" \
+    -L "dependency=$WORKDIR" \
     --emit=asm,link \
     --crate-type=staticlib \
     -C debuginfo=0 \
