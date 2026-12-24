@@ -2,6 +2,7 @@ use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, ExitCode};
+mod asm;
 
 const TARGET: &str = "armv5te-unknown-linux-gnueabi";
 const CROSS: &str = "arm-wince-mingw32ce";
@@ -37,8 +38,6 @@ fn build(package: &str) -> Result<(), String> {
 
     let output = output_dir.join(format!("{package}.exe"));
 
-    let converter = root.join("toolchain/scripts/asm-convert.py");
-
     let rustflags = format!(
         "--sysroot {sysroot} \
          -C relocation-model=static \
@@ -72,10 +71,7 @@ fn build(package: &str) -> Result<(), String> {
 
     println!("Converting assembly...");
 
-    run(Command::new("python3")
-        .arg(&converter)
-        .arg(&assembly)
-        .arg(&converted))?;
+    asm::convert_file(&assembly, &converted)?;
 
     println!("Assembling...");
 
