@@ -112,3 +112,29 @@ impl fmt::Display for Path {
         f.write_str(self.as_str())
     }
 }
+
+impl Path {
+    pub fn exists(&self) -> bool {
+        self.try_exists().unwrap_or(false)
+    }
+
+    pub fn try_exists(&self) -> crate::io::Result<bool> {
+        match crate::fs::metadata(self) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == crate::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn is_file(&self) -> bool {
+        crate::fs::metadata(self).is_ok_and(|metadata| metadata.is_file())
+    }
+
+    pub fn is_dir(&self) -> bool {
+        crate::fs::metadata(self).is_ok_and(|metadata| metadata.is_dir())
+    }
+
+    pub fn metadata(&self) -> crate::io::Result<crate::fs::Metadata> {
+        crate::fs::metadata(self)
+    }
+}

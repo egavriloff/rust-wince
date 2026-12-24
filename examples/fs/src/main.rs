@@ -29,7 +29,21 @@ fn test() -> Result<()> {
         Err(e) => return Err(e),
     }
 
+    check(dir.exists())?;
+    check(dir.try_exists()?)?;
+    check(dir.is_dir())?;
+    check(!dir.is_file())?;
+
+    check(!original.exists())?;
+    check(!original.try_exists()?)?;
+
     fs::write(&original, content)?;
+
+    check(original.exists())?;
+    check(original.try_exists()?)?;
+    check(original.is_file())?;
+    check(!original.is_dir())?;
+    check(original.metadata()?.len() == content.len() as u64)?;
 
     let metadata = fs::metadata(&original)?;
 
@@ -102,6 +116,7 @@ fn test() -> Result<()> {
     wince::message_box(&format!(
         "Filesystem test: OK\n\n\
          Path integration: OK\n\
+         Path methods: OK\n\
          Unicode filename: OK\n\
          Metadata: OK\n\
          Rename: OK\n\
