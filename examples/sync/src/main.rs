@@ -54,6 +54,9 @@ fn main() {
     test_rwlock();
     test_rwlock_concurrent();
 
+    test_once();
+    test_once_lock();
+
     wince::message_box("All synchronization tests passed!");
 }
 
@@ -245,4 +248,94 @@ fn test_rwlock_concurrent() {
     }
 
     assert_eq!(*shared.read().unwrap(), (10_000, 10_000));
+}
+
+fn test_once() {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use wince::sync::Once;
+
+    static INIT: Once = Once::new();
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+
+    assert!(!INIT.is_completed());
+
+    let mut handles = Vec::new();
+
+    for _ in 0..8 {
+        handles.push(thread::spawn(|| {
+            INIT.call_once(|| {
+                CALLS.fetch_add(1, Ordering::SeqCst);
+                thread::sleep(Duration::from_millis(50));
+            });
+
+            assert!(INIT.is_completed());
+        }));
+    }
+
+    for handle in handles {
+        handle.join().unwrap();
+    }
+
+    assert_eq!(CALLS.load(Ordering::SeqCst), 1);
+}
+
+fn test_once_lock() {
+    use alloc::string::String;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use wince::sync::OnceLock;
+
+    static VALUE: OnceLock<String> = OnceLock::new();
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+
+    assert!(VALUE.get().is_none());
+
+    let mut handles = Vec::new();
+
+    for _ in 0..8 {
+        handles.push(thread::spawn(|| {
+            let value = VALUE.get_or_init(|| {
+                CALLS.fetch_add(1, Ordering::SeqCst);
+                thread::sleep(Duration::from_millis(50));
+                String::from("Rust on Windows CE")
+            });
+
+            assert_eq!(value, "Rust on Windows CE");
+        }));
+    }
+
+    for handle in handles {
+        handle.join().unwrap();
+    }
+
+    assert_eq!(CALLS.load(Ordering::SeqCst), 1);
+
+    let mut local = OnceLock::new();
+
+    assert!(local.set(42u32).is_ok());
+    assert_eq!(local.set(100), Err(100));
+
+    *local.get_mut().unwrap() = 50;
+
+    assert_eq!(local.take(), Some(50));
+    assert!(local.get().is_none());
+
+    assert!(local.set(200).is_ok());
+    assert_eq!(local.into_inner(), Some(200));
+
+    struct Probe<'a>(&'a AtomicUsize);
+
+    impl Drop for Probe<'_> {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    let drops = AtomicUsize::new(0);
+
+    {
+        let local = OnceLock::new();
+        local.get_or_init(|| Probe(&drops));
+    }
+
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
 }
