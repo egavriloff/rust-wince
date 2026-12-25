@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+mod system_time;
+
 use alloc::format;
 
 use wince::io::{ErrorKind, Result};
@@ -71,7 +73,7 @@ fn test() -> Result<()> {
 
 #[wince::main]
 fn main() {
-    if let Err(error) = test() {
+    if let Err(error) = test().and_then(|_| system_time::test()) {
         wince::message_box(&format!("Time test failed:\n{}", error,));
     }
 }
