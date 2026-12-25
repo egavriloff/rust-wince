@@ -45,19 +45,19 @@ jobs:
 
       - name: Check formatting
         run: |
-          docker run --rm \\
-            -v "$PWD:/workspace" \\
-            rust-wince-sdk:ci \\
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            rust-wince-sdk:ci \
             cargo fmt --all -- --check
 
       - name: Build examples
         run: |
-          docker run --rm \\
-            -v "$PWD:/workspace" \\
-            -e CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang-16 \\
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -e CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang-16 \
             rust-wince-sdk:ci bash -euc '
               for manifest in examples/*/Cargo.toml; do
-                package=$(sed -n "s/^name = \\"\\([^\\"]*\\)\\"/\\1/p" "$manifest" | head -n 1)
+                package=$(sed -n "s/^name = \"\([^\"]*\)\"/\1/p" "$manifest" | head -n 1)
                 test -n "$package"
                 cargo wince build -p "$package" --release
                 test -s "target/wince/bin/$package.exe"
