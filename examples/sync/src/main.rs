@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 use wince::io::ErrorKind;
 use wince::sync::{Arc, Condvar, Mutex};
 use wince::thread;
+use wince::time::{Duration, Instant};
 
 #[wince::main]
 fn main() {
@@ -46,7 +47,11 @@ fn main() {
     test_condvar(1);
     test_condvar(4);
 
-    wince::message_box("Mutex and Condvar tests passed!");
+    test_timeout();
+    test_wait_while();
+    test_timeout_notify();
+
+    wince::message_box("All synchronization tests passed!");
 }
 
 fn test_condvar(count: usize) {
@@ -92,4 +97,73 @@ fn test_condvar(count: usize) {
     for handle in handles {
         assert_eq!(handle.join().unwrap(), 42);
     }
+}
+
+fn test_timeout() {
+    let mutex = Mutex::new(false);
+    let condvar = Condvar::new();
+
+    let start = Instant::now();
+
+    let (guard, result) = condvar
+        .wait_timeout(mutex.lock().unwrap(), Duration::from_millis(100))
+        .unwrap();
+
+    assert!(result.timed_out());
+    assert!(start.elapsed() >= Duration::from_millis(100));
+    assert!(!*guard);
+
+    let (guard, result) = condvar.wait_timeout(guard, Duration::ZERO).unwrap();
+
+    assert!(result.timed_out());
+
+    let (guard, result) = condvar
+        .wait_timeout_while(guard, Duration::from_millis(100), |ready| !*ready)
+        .unwrap();
+
+    assert!(result.timed_out());
+    assert!(!*guard);
+}
+
+fn test_wait_while() {
+    let mutex = Mutex::new(true);
+    let condvar = Condvar::new();
+
+    let guard = condvar
+        .wait_while(mutex.lock().unwrap(), |ready| !*ready)
+        .unwrap();
+
+    assert!(*guard);
+
+    let (guard, result) = condvar
+        .wait_timeout_while(guard, Duration::ZERO, |ready| !*ready)
+        .unwrap();
+
+    assert!(!result.timed_out());
+    assert!(*guard);
+}
+
+fn test_timeout_notify() {
+    let shared = Arc::new((Mutex::new(false), Condvar::new()));
+
+    let worker = Arc::clone(&shared);
+    let (mutex, condvar) = &*shared;
+    let guard = mutex.lock().unwrap();
+
+    let handle = thread::spawn(move || {
+        let (mutex, condvar) = &*worker;
+
+        *mutex.lock().unwrap() = true;
+        condvar.notify_one().unwrap();
+    });
+
+    let (guard, result) = condvar
+        .wait_timeout_while(guard, Duration::from_secs(5), |ready| !*ready)
+        .unwrap();
+
+    assert!(!result.timed_out());
+    assert!(*guard);
+
+    drop(guard);
+    handle.join().unwrap();
 }

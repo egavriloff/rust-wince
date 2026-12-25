@@ -1,3 +1,4 @@
+use crate::time::{Duration, Instant};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::ptr::null_mut;
@@ -107,5 +108,107 @@ impl Condvar {
 impl Default for Condvar {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WaitTimeoutResult(bool);
+
+impl WaitTimeoutResult {
+    pub fn timed_out(&self) -> bool {
+        self.0
+    }
+}
+
+impl Condvar {
+    pub fn wait_while<'a, T, F>(
+        &self,
+        mut guard: MutexGuard<'a, T>,
+        mut condition: F,
+    ) -> Result<MutexGuard<'a, T>>
+    where
+        F: FnMut(&mut T) -> bool,
+    {
+        while condition(&mut *guard) {
+            guard = self.wait(guard)?;
+        }
+
+        Ok(guard)
+    }
+
+    pub fn wait_timeout<'a, T>(
+        &self,
+        guard: MutexGuard<'a, T>,
+        duration: Duration,
+    ) -> Result<(MutexGuard<'a, T>, WaitTimeoutResult)> {
+        let event = Arc::new(Event::new()?);
+        let mutex = guard.mutex();
+
+        self.waiters.lock()?.push(Arc::clone(&event));
+
+        drop(guard);
+
+        let start = Instant::now();
+
+        let result = loop {
+            let remaining = duration.saturating_sub(start.elapsed());
+
+            let millis = remaining
+                .as_nanos()
+                .div_ceil(1_000_000)
+                .min((INFINITE - 1) as u128) as u32;
+
+            match unsafe { WaitForSingleObject(event.0, millis) } {
+                WAIT_OBJECT_0 => break Ok(false),
+                WAIT_TIMEOUT => {
+                    if start.elapsed() >= duration {
+                        break Ok(true);
+                    }
+                }
+                WAIT_FAILED => {
+                    break Err(Error::last_os_error());
+                }
+                _ => break Err(ErrorKind::Other.into()),
+            }
+        };
+
+        let mut waiters = self.waiters.lock()?;
+
+        let queued = waiters.iter().any(|item| Arc::ptr_eq(item, &event));
+
+        waiters.retain(|item| !Arc::ptr_eq(item, &event));
+
+        drop(waiters);
+
+        let guard = mutex.lock()?;
+        let timed_out = result? && queued;
+
+        Ok((guard, WaitTimeoutResult(timed_out)))
+    }
+
+    pub fn wait_timeout_while<'a, T, F>(
+        &self,
+        mut guard: MutexGuard<'a, T>,
+        duration: Duration,
+        mut condition: F,
+    ) -> Result<(MutexGuard<'a, T>, WaitTimeoutResult)>
+    where
+        F: FnMut(&mut T) -> bool,
+    {
+        let start = Instant::now();
+
+        while condition(&mut *guard) {
+            let remaining = duration.saturating_sub(start.elapsed());
+
+            if remaining.is_zero() {
+                return Ok((guard, WaitTimeoutResult(true)));
+            }
+
+            let (next, _) = self.wait_timeout(guard, remaining)?;
+
+            guard = next;
+        }
+
+        Ok((guard, WaitTimeoutResult(false)))
     }
 }
