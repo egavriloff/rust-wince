@@ -226,3 +226,9 @@ Special thanks to the developers keeping the Windows CE ecosystem alive:
 - [CERF](https://github.com/gweslab/cerf) — Windows CE emulation and testing on modern systems.
 - [Max Kellermann](https://github.com/MaxKellermann) — Windows CE toolchain and runtime ports.
 - [ce-toolchain](https://github.com/Hedy88/ce-toolchain) — a valuable reference for building the Windows CE cross-compilation environment.
+
+## Documentation
+
+- [Emulator setup](docs/emulator.md)
+- [Windows Mobile ROM images](docs/rom-images.md)
+
