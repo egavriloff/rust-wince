@@ -49,6 +49,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sync-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+]
+
+[[package]]
 name = "thread-wince"
 version = "0.1.0"
 dependencies = [

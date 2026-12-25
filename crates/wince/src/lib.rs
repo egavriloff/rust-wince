@@ -19,3 +19,5 @@ pub use text_dialog::text_dialog;
 pub mod time;
 
 pub mod thread;
+
+pub mod sync;

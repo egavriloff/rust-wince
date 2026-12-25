@@ -10,3 +10,5 @@ pub mod window;
 pub mod time;
 
 pub mod thread;
+
+pub mod sync;
