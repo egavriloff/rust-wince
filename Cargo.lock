@@ -21,6 +21,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ffi-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+]
+
+[[package]]
 name = "fs-wince"
 version = "0.1.0"
 dependencies = [

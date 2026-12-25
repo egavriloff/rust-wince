@@ -5,6 +5,7 @@ extern crate wince_runtime;
 
 mod dialog;
 
+pub mod ffi;
 pub mod fs;
 pub mod io;
 pub mod path;
