@@ -8,3 +8,5 @@ pub mod types;
 pub mod window;
 
 pub mod time;
+
+pub mod thread;

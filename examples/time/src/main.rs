@@ -8,8 +8,8 @@ mod system_time;
 use alloc::format;
 
 use wince::io::{ErrorKind, Result};
+use wince::thread;
 use wince::time::{Duration, Instant};
-use wince_sys::coredll::Sleep;
 
 fn check(condition: bool) -> Result<()> {
     if condition {
@@ -22,9 +22,8 @@ fn check(condition: bool) -> Result<()> {
 fn test() -> Result<()> {
     let start = Instant::now();
 
-    unsafe {
-        Sleep(1000);
-    }
+    thread::yield_now();
+    thread::sleep(Duration::from_secs(1));
 
     let end = Instant::now();
     let elapsed = end.duration_since(start);
