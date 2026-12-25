@@ -1,3 +1,7 @@
+mod spawn;
+
+pub use spawn::{JoinHandle, spawn, try_spawn};
+
 use crate::time::Duration;
 use wince_sys::coredll::Sleep;
 
