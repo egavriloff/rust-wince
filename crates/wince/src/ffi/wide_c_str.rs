@@ -21,6 +21,11 @@ impl WideCStr {
         unsafe { &*(slice as *const [u16] as *const Self) }
     }
 
+    pub fn from_slice_until_nul(slice: &[u16]) -> Option<&Self> {
+        let end = slice.iter().position(|&unit| unit == 0)?;
+        Self::from_slice_with_nul(&slice[..=end])
+    }
+
     pub fn as_ptr(&self) -> *const u16 {
         self.0.as_ptr()
     }

@@ -46,5 +46,15 @@ fn main() {
     let text = WideCString::new("Pointer").unwrap();
     assert_eq!(unsafe { *text.as_ptr() }, 80);
 
+    let buffer = [65, 66, 0, 67, 0];
+    let wide = WideCStr::from_slice_until_nul(&buffer).unwrap();
+
+    assert_eq!(wide.as_slice(), &[65, 66]);
+    assert_eq!(wide.as_slice_with_nul(), &[65, 66, 0]);
+
+    assert!(WideCStr::from_slice_until_nul(&[]).is_none());
+    assert!(WideCStr::from_slice_until_nul(&[65]).is_none());
+    assert!(WideCStr::from_slice_until_nul(&[0, 65]).unwrap().is_empty());
+
     wince::message_box("All FFI tests passed!");
 }

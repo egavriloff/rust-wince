@@ -1,10 +1,12 @@
-use alloc::vec::Vec;
+use crate::ffi::WideCString;
 use core::ptr;
 
 use wince_sys::coredll::{MB_OK, MessageBoxW};
 
 pub fn message_box(message: &str) -> i32 {
-    let text: Vec<u16> = message.encode_utf16().chain(core::iter::once(0)).collect();
+    let Some(text) = WideCString::new(message) else {
+        return 0;
+    };
 
     let caption = [82u16, 117, 115, 116, 0];
 

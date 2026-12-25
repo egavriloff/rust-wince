@@ -1,16 +1,16 @@
-use alloc::vec::Vec;
+use crate::ffi::{WideCStr, WideCString};
 use core::mem::MaybeUninit;
 use core::ptr;
 
 use wince_sys::types::*;
 use wince_sys::window::*;
 
-use crate::io::{Error, Result};
+use crate::io::{Error, ErrorKind, Result};
 
 const CLASS_NAME: &str = "RustWinceTextDialog";
 
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(core::iter::once(0)).collect()
+fn wide(text: &str) -> Result<WideCString> {
+    WideCString::new(text).ok_or_else(|| ErrorKind::InvalidInput.into())
 }
 
 unsafe extern "system" fn window_proc(
@@ -35,12 +35,12 @@ unsafe extern "system" fn window_proc(
 }
 
 pub fn text_dialog(title: &str, text: &str) -> Result<()> {
-    let class_name = wide(CLASS_NAME);
-    let title = wide(title);
-    let text = wide(&text.replace("\r\n", "\n").replace('\n', "\r\n"));
-    let edit_class = wide("EDIT");
-    let button_class = wide("BUTTON");
-    let button_text = wide("OK");
+    let class_name = wide(CLASS_NAME)?;
+    let title = wide(title)?;
+    let text = wide(&text.replace("\r\n", "\n").replace('\n', "\r\n"))?;
+    let edit_class = wide("EDIT")?;
+    let button_class = wide("BUTTON")?;
+    let button_text = wide("OK")?;
 
     unsafe {
         let instance = GetModuleHandleW(ptr::null());
@@ -105,10 +105,10 @@ pub fn text_dialog(title: &str, text: &str) -> Result<()> {
 unsafe fn run_dialog(
     hwnd: HWND,
     instance: HINSTANCE,
-    edit_class: &[u16],
-    button_class: &[u16],
-    button_text: &[u16],
-    text: &[u16],
+    edit_class: &WideCStr,
+    button_class: &WideCStr,
+    button_text: &WideCStr,
+    text: &WideCStr,
 ) -> Result<()> {
     unsafe {
         let mut rect = MaybeUninit::<RECT>::zeroed();

@@ -1,3 +1,4 @@
+use crate::ffi::WideCStr;
 use crate::path::{Path, PathBuf};
 use alloc::string::String;
 use core::mem::MaybeUninit;
@@ -66,13 +67,11 @@ impl Iterator for ReadDir {
                 unsafe { data.assume_init() }
             };
 
-            let len = data
-                .cFileName
-                .iter()
-                .position(|&c| c == 0)
-                .unwrap_or(MAX_PATH);
+            let Some(wide) = WideCStr::from_slice_until_nul(&data.cFileName) else {
+                return Some(Err(ErrorKind::InvalidData.into()));
+            };
 
-            let name = match String::from_utf16(&data.cFileName[..len]) {
+            let name = match wide.to_string() {
                 Ok(name) => name,
                 Err(_) => {
                     return Some(Err(ErrorKind::InvalidData.into()));

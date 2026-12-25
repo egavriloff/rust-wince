@@ -1,14 +1,13 @@
-use alloc::vec::Vec;
-
+use crate::ffi::WideCString;
 use crate::io::{ErrorKind, Result};
 use crate::path::Path;
 
-pub(super) fn wide_path(path: &Path) -> Result<Vec<u16>> {
+pub(super) fn wide_path(path: &Path) -> Result<WideCString> {
     let path = path.as_str();
 
-    if path.is_empty() || path.contains('\0') {
+    if path.is_empty() {
         return Err(ErrorKind::InvalidInput.into());
     }
 
-    Ok(path.encode_utf16().chain(core::iter::once(0)).collect())
+    WideCString::new(path).ok_or_else(|| ErrorKind::InvalidInput.into())
 }
