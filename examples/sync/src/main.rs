@@ -57,6 +57,9 @@ fn main() {
     test_once();
     test_once_lock();
 
+    test_mpsc();
+    test_mpsc_concurrent();
+
     wince::message_box("All synchronization tests passed!");
 }
 
@@ -338,4 +341,96 @@ fn test_once_lock() {
     }
 
     assert_eq!(drops.load(Ordering::SeqCst), 1);
+}
+
+fn test_mpsc() {
+    use wince::sync::mpsc::*;
+
+    let (tx, rx) = channel::<u32>();
+
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Empty));
+
+    let start = Instant::now();
+
+    assert_eq!(
+        rx.recv_timeout(Duration::from_millis(100)),
+        Err(RecvTimeoutError::Timeout)
+    );
+
+    assert!(start.elapsed() >= Duration::from_millis(100));
+
+    for i in 0..100 {
+        tx.send(i).unwrap();
+    }
+
+    for i in 0..100 {
+        assert_eq!(rx.recv().unwrap(), i);
+    }
+
+    tx.send(42).unwrap();
+    tx.send(43).unwrap();
+
+    assert_eq!(rx.try_iter().sum::<u32>(), 85);
+
+    drop(tx);
+
+    assert_eq!(rx.recv(), Err(RecvError));
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Disconnected));
+
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(1)),
+        Err(RecvTimeoutError::Disconnected)
+    );
+
+    let (tx, rx) = channel();
+
+    drop(rx);
+
+    assert_eq!(tx.send(42), Err(SendError(42)));
+
+    let (tx, rx) = channel();
+
+    let handle = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(50));
+        tx.send(123).unwrap();
+    });
+
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(123));
+
+    handle.join().unwrap();
+}
+
+fn test_mpsc_concurrent() {
+    use wince::sync::mpsc::channel;
+
+    let (tx, rx) = channel();
+    let mut handles = Vec::new();
+
+    for producer in 0..4usize {
+        let tx = tx.clone();
+
+        handles.push(thread::spawn(move || {
+            for i in 0..1000usize {
+                tx.send(producer * 1000 + i).unwrap();
+            }
+        }));
+    }
+
+    drop(tx);
+
+    let mut seen = [false; 4000];
+    let mut count = 0;
+
+    for value in rx {
+        assert!(!seen[value]);
+        seen[value] = true;
+        count += 1;
+    }
+
+    for handle in handles {
+        handle.join().unwrap();
+    }
+
+    assert_eq!(count, 4000);
+    assert!(seen.iter().all(|value| *value));
 }
