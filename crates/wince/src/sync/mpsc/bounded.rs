@@ -1,14 +1,16 @@
 use super::*;
 
 pub fn sync_channel<T>(capacity: usize) -> (SyncSender<T>, Receiver<T>) {
-    assert!(capacity > 0, "rendezvous channels are not yet supported");
-
     let shared = Arc::new(Shared {
         state: Mutex::new(State {
             queue: VecDeque::new(),
             senders: 1,
             receiver: true,
             capacity: Some(capacity),
+            waiting_receiver: false,
+            handoff: None,
+            handoff_ack: false,
+            handoff_busy: false,
         }),
         ready: Condvar::new(),
         space: Condvar::new(),
@@ -29,6 +31,11 @@ impl<T> SyncSender<T> {
     pub fn send(&self, value: T) -> Result<(), SendError<T>> {
         let mut state = self.shared.state.lock().unwrap();
 
+        if state.capacity == Some(0) {
+            drop(state);
+            return self.send_rendezvous(value);
+        }
+
         loop {
             if !state.receiver {
                 return Err(SendError(value));
@@ -46,6 +53,11 @@ impl<T> SyncSender<T> {
 
     pub fn try_send(&self, value: T) -> Result<(), TrySendError<T>> {
         let mut state = self.shared.state.lock().unwrap();
+
+        if state.capacity == Some(0) {
+            drop(state);
+            return self.try_send_rendezvous(value);
+        }
 
         if !state.receiver {
             return Err(TrySendError::Disconnected(value));

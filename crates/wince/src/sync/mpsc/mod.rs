@@ -13,6 +13,10 @@ struct State<T> {
     senders: usize,
     receiver: bool,
     capacity: Option<usize>,
+    waiting_receiver: bool,
+    handoff: Option<T>,
+    handoff_ack: bool,
+    handoff_busy: bool,
 }
 
 struct Shared<T> {
@@ -41,6 +45,10 @@ pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
             senders: 1,
             receiver: true,
             capacity: None,
+            waiting_receiver: false,
+            handoff: None,
+            handoff_ack: false,
+            handoff_busy: false,
         }),
         ready: Condvar::new(),
         space: Condvar::new(),
@@ -97,12 +105,29 @@ impl<T> Drop for Sender<T> {
 }
 
 impl<T> Receiver<T> {
+    fn take_message(&self, state: &mut State<T>) -> Option<T> {
+        if state.capacity == Some(0) {
+            let value = state.handoff.take()?;
+
+            if state.handoff_busy {
+                state.handoff_ack = true;
+            }
+
+            self.shared.space.notify_all().unwrap();
+
+            Some(value)
+        } else {
+            let value = state.queue.pop_front()?;
+            self.shared.space.notify_one().unwrap();
+            Some(value)
+        }
+    }
+
     pub fn recv(&self) -> Result<T, RecvError> {
         let mut state = self.shared.state.lock().unwrap();
 
         loop {
-            if let Some(value) = state.queue.pop_front() {
-                self.shared.space.notify_one().unwrap();
+            if let Some(value) = self.take_message(&mut state) {
                 return Ok(value);
             }
 
@@ -110,15 +135,16 @@ impl<T> Receiver<T> {
                 return Err(RecvError);
             }
 
+            state.waiting_receiver = true;
             state = self.shared.ready.wait(state).unwrap();
+            state.waiting_receiver = false;
         }
     }
 
     pub fn try_recv(&self) -> Result<T, TryRecvError> {
         let mut state = self.shared.state.lock().unwrap();
 
-        if let Some(value) = state.queue.pop_front() {
-            self.shared.space.notify_one().unwrap();
+        if let Some(value) = self.take_message(&mut state) {
             return Ok(value);
         }
 
@@ -151,8 +177,7 @@ impl<T> Receiver<T> {
         let mut state = self.shared.state.lock().unwrap();
 
         loop {
-            if let Some(value) = state.queue.pop_front() {
-                self.shared.space.notify_one().unwrap();
+            if let Some(value) = self.take_message(&mut state) {
                 return Ok(value);
             }
 
@@ -166,9 +191,10 @@ impl<T> Receiver<T> {
                 return Err(RecvTimeoutError::Timeout);
             }
 
+            state.waiting_receiver = true;
             let (guard, _) = self.shared.ready.wait_timeout(state, remaining).unwrap();
-
             state = guard;
+            state.waiting_receiver = false;
         }
     }
 
@@ -241,3 +267,5 @@ impl<'a, T> IntoIterator for &'a Receiver<T> {
 
 mod bounded;
 pub use bounded::sync_channel;
+
+mod rendezvous;

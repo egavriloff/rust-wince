@@ -62,6 +62,9 @@ fn main() {
 
     test_bounded_channel();
     test_bounded_concurrent();
+    test_rendezvous();
+    test_rendezvous_concurrent();
+    test_rendezvous_race();
     wince::message_box("All synchronization tests passed!");
 }
 
@@ -525,4 +528,123 @@ fn test_bounded_concurrent() {
     }
 
     assert!(seen.iter().all(|value| *value));
+}
+
+fn test_rendezvous() {
+    use wince::sync::mpsc::{RecvTimeoutError, SendError, TrySendError, channel, sync_channel};
+
+    let (tx, rx) = sync_channel(0);
+
+    assert_eq!(tx.try_send(42), Err(TrySendError::Full(42)));
+
+    let (done_tx, done_rx) = channel();
+
+    let worker = thread::spawn(move || {
+        tx.send(42).unwrap();
+        done_tx.send(()).unwrap();
+    });
+
+    assert_eq!(
+        done_rx.recv_timeout(Duration::from_millis(100)),
+        Err(RecvTimeoutError::Timeout)
+    );
+
+    assert_eq!(rx.recv().unwrap(), 42);
+
+    done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    worker.join().unwrap();
+
+    let (tx, rx) = sync_channel(0);
+
+    let worker = thread::spawn(move || tx.send(99));
+
+    thread::sleep(Duration::from_millis(100));
+    drop(rx);
+
+    assert_eq!(worker.join().unwrap(), Err(SendError(99)));
+
+    let (tx, rx) = sync_channel::<u32>(0);
+
+    assert_eq!(
+        rx.recv_timeout(Duration::from_millis(100)),
+        Err(RecvTimeoutError::Timeout)
+    );
+
+    assert_eq!(tx.try_send(1), Err(TrySendError::Full(1)));
+}
+
+fn test_rendezvous_concurrent() {
+    use wince::sync::mpsc::{TrySendError, sync_channel};
+
+    let (tx, rx) = sync_channel(0);
+
+    let worker = thread::spawn(move || rx.recv_timeout(Duration::from_secs(5)).unwrap());
+
+    let start = Instant::now();
+
+    loop {
+        match tx.try_send(42) {
+            Ok(()) => break,
+            Err(TrySendError::Full(42)) => {
+                assert!(start.elapsed() < Duration::from_secs(5));
+                thread::yield_now();
+            }
+            _ => panic!("unexpected send result"),
+        }
+    }
+
+    assert_eq!(worker.join().unwrap(), 42);
+
+    let (tx, rx) = sync_channel(0);
+    let mut workers = Vec::new();
+
+    for producer in 0..4 {
+        let tx = tx.clone();
+
+        workers.push(thread::spawn(move || {
+            for i in 0..1000 {
+                tx.send(producer * 1000 + i).unwrap();
+            }
+        }));
+    }
+
+    drop(tx);
+
+    let mut seen = [false; 4000];
+
+    for _ in 0..4000 {
+        let value = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        assert!(!seen[value]);
+        seen[value] = true;
+    }
+
+    for worker in workers {
+        worker.join().unwrap();
+    }
+
+    assert!(seen.iter().all(|value| *value));
+    assert!(rx.recv().is_err());
+}
+
+fn test_rendezvous_race() {
+    use wince::sync::mpsc::{RecvTimeoutError, TrySendError, sync_channel};
+
+    for i in 0..100 {
+        let (tx, rx) = sync_channel(0);
+
+        let worker = thread::spawn(move || rx.recv_timeout(Duration::from_millis(10)));
+
+        thread::sleep(Duration::from_millis(i % 20));
+
+        let sent = tx.try_send(42);
+        let received = worker.join().unwrap();
+
+        match (sent, received) {
+            (Ok(()), Ok(42)) => {}
+            (Err(TrySendError::Full(42)), Err(RecvTimeoutError::Timeout)) => {}
+            (Err(TrySendError::Disconnected(42)), Err(RecvTimeoutError::Timeout)) => {}
+            _ => panic!("rendezvous race failed"),
+        }
+    }
 }
