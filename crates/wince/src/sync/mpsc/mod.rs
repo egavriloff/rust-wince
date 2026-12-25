@@ -12,14 +12,20 @@ struct State<T> {
     queue: VecDeque<T>,
     senders: usize,
     receiver: bool,
+    capacity: Option<usize>,
 }
 
 struct Shared<T> {
     state: Mutex<State<T>>,
     ready: Condvar,
+    space: Condvar,
 }
 
 pub struct Sender<T> {
+    shared: Arc<Shared<T>>,
+}
+
+pub struct SyncSender<T> {
     shared: Arc<Shared<T>>,
 }
 
@@ -34,8 +40,10 @@ pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
             queue: VecDeque::new(),
             senders: 1,
             receiver: true,
+            capacity: None,
         }),
         ready: Condvar::new(),
+        space: Condvar::new(),
     });
 
     (
@@ -94,6 +102,7 @@ impl<T> Receiver<T> {
 
         loop {
             if let Some(value) = state.queue.pop_front() {
+                self.shared.space.notify_one().unwrap();
                 return Ok(value);
             }
 
@@ -109,6 +118,7 @@ impl<T> Receiver<T> {
         let mut state = self.shared.state.lock().unwrap();
 
         if let Some(value) = state.queue.pop_front() {
+            self.shared.space.notify_one().unwrap();
             return Ok(value);
         }
 
@@ -126,6 +136,7 @@ impl<T> Drop for Receiver<T> {
             let mut state = self.shared.state.lock().unwrap();
 
             state.receiver = false;
+            self.shared.space.notify_all().unwrap();
 
             core::mem::take(&mut state.queue)
         };
@@ -141,6 +152,7 @@ impl<T> Receiver<T> {
 
         loop {
             if let Some(value) = state.queue.pop_front() {
+                self.shared.space.notify_one().unwrap();
                 return Ok(value);
             }
 
@@ -226,3 +238,6 @@ impl<'a, T> IntoIterator for &'a Receiver<T> {
         self.iter()
     }
 }
+
+mod bounded;
+pub use bounded::sync_channel;

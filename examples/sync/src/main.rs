@@ -60,6 +60,8 @@ fn main() {
     test_mpsc();
     test_mpsc_concurrent();
 
+    test_bounded_channel();
+    test_bounded_concurrent();
     wince::message_box("All synchronization tests passed!");
 }
 
@@ -432,5 +434,95 @@ fn test_mpsc_concurrent() {
     }
 
     assert_eq!(count, 4000);
+    assert!(seen.iter().all(|value| *value));
+}
+
+fn test_bounded_channel() {
+    use wince::sync::mpsc::{SendError, TryRecvError, TrySendError, sync_channel};
+
+    let (tx, rx) = sync_channel(2);
+
+    tx.send(1).unwrap();
+    tx.send(2).unwrap();
+
+    assert_eq!(tx.try_send(3), Err(TrySendError::Full(3)));
+    assert_eq!(rx.recv().unwrap(), 1);
+
+    tx.try_send(3).unwrap();
+
+    assert_eq!(rx.recv().unwrap(), 2);
+    assert_eq!(rx.recv().unwrap(), 3);
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Empty));
+
+    drop(tx);
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Disconnected));
+
+    let (tx, rx) = sync_channel(1);
+    drop(rx);
+
+    assert_eq!(tx.send(42), Err(SendError(42)));
+    assert_eq!(tx.try_send(42), Err(TrySendError::Disconnected(42)));
+}
+
+fn test_bounded_concurrent() {
+    use wince::sync::mpsc::{RecvTimeoutError, SendError, channel, sync_channel};
+
+    let (tx, rx) = sync_channel(1);
+    let (done_tx, done_rx) = channel();
+
+    tx.send(1).unwrap();
+
+    let worker = thread::spawn(move || {
+        tx.send(2).unwrap();
+        done_tx.send(()).unwrap();
+    });
+
+    assert_eq!(
+        done_rx.recv_timeout(Duration::from_millis(100)),
+        Err(RecvTimeoutError::Timeout)
+    );
+
+    assert_eq!(rx.recv().unwrap(), 1);
+    done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(rx.recv().unwrap(), 2);
+
+    worker.join().unwrap();
+
+    let (tx, rx) = sync_channel(1);
+    tx.send(1).unwrap();
+
+    let worker = thread::spawn(move || tx.send(2));
+
+    thread::sleep(Duration::from_millis(100));
+    drop(rx);
+
+    assert_eq!(worker.join().unwrap(), Err(SendError(2)));
+
+    let (tx, rx) = sync_channel(8);
+    let mut workers = Vec::new();
+
+    for producer in 0..4 {
+        let tx = tx.clone();
+
+        workers.push(thread::spawn(move || {
+            for i in 0..1000 {
+                tx.send(producer * 1000 + i).unwrap();
+            }
+        }));
+    }
+
+    drop(tx);
+
+    let mut seen = [false; 4000];
+
+    for value in rx {
+        assert!(!seen[value]);
+        seen[value] = true;
+    }
+
+    for worker in workers {
+        worker.join().unwrap();
+    }
+
     assert!(seen.iter().all(|value| *value));
 }
