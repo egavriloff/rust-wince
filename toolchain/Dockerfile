@@ -145,6 +145,9 @@ RUN RUSTFLAGS="-C linker=clang-16" \
     && test -x "${CARGO_HOME}/bin/cargo-wince" \
     && rm -rf /tmp/cargo-wince
 
+RUN cargo wince build-builtins \
+    && test -s /opt/wince/arm-wince-mingw32ce/lib/libcompiler_builtins.a
+
 WORKDIR /workspace
 
 CMD ["/bin/bash"]

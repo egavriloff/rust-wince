@@ -57,6 +57,12 @@ pub fn convert(source: &str) -> Result<String, String> {
                 continue;
             }
 
+            if section.starts_with(".text$") {
+                output.push_str(line);
+                output.push('\n');
+                continue;
+            }
+
             let mapped = if section.starts_with(".text") {
                 "\t.text"
             } else if section.starts_with(".rodata") || section.starts_with(".data.rel.ro") {
@@ -96,4 +102,41 @@ pub fn convert_file(source: &Path, destination: &Path) -> Result<(), String> {
     let converted = convert(&assembly)?;
 
     fs::write(destination, converted).map_err(|error| error.to_string())
+}
+
+pub fn convert_builtins(source: &str) -> Result<String, String> {
+    let mut output = String::with_capacity(source.len());
+
+    for line in source.lines() {
+        let stripped = line.trim();
+
+        if let Some(section) = stripped.strip_prefix(".section") {
+            let name = section
+                .trim()
+                .split(',')
+                .next()
+                .unwrap_or_default()
+                .trim_matches('"');
+
+            if let Some(name) = name.strip_prefix(".text.") {
+                output.push_str(&format!("\t.section .text${name},\"xr\"\n"));
+                continue;
+            }
+        }
+
+        if let Some(symbol) = stripped.strip_prefix(".weak") {
+            output.push_str(&format!("\t.globl {}\n", symbol.trim()));
+            continue;
+        }
+
+        if stripped.split_whitespace().eq(["muls", "r2,", "r2,", "r0"]) {
+            output.push_str("\tmuls r2, r0, r2\n");
+            continue;
+        }
+
+        output.push_str(line);
+        output.push('\n');
+    }
+
+    convert(&output)
 }

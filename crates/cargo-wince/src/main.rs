@@ -3,6 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 mod asm;
+mod builtins;
 
 const TARGET: &str = "armv5te-unknown-linux-gnueabi";
 const CROSS: &str = "arm-wince-mingw32ce";
@@ -84,10 +85,10 @@ fn build(package: &str) -> Result<(), String> {
     println!("Linking...");
 
     run(Command::new(format!("{CROSS}-ld"))
-        .args(["--entry", "entry", "-o"])
+        .args(["--entry", "entry", "--gc-sections", "-o"])
         .arg(&executable)
         .arg(&object)
-        .args(["-L", WINCE_LIB, "-lcoredll"]))?;
+        .args(["-L", WINCE_LIB, "-lcompiler_builtins", "-lcoredll"]))?;
 
     println!("Stripping executable...");
 
@@ -114,8 +115,16 @@ fn execute() -> Result<(), String> {
 
     match args.next().as_deref() {
         Some("build") => {}
+        Some("build-builtins") => {
+            let sysroot =
+                env::var("WINCE_RUST_SYSROOT").unwrap_or_else(|_| DEFAULT_SYSROOT.to_owned());
+
+            return builtins::build(Path::new(&sysroot), Path::new(WINCE_LIB));
+        }
         _ => {
-            return Err("Usage: cargo wince build -p <package> --release".to_owned());
+            return Err(
+                "Usage: cargo wince build -p <package> --release | build-builtins".to_owned(),
+            );
         }
     }
 
