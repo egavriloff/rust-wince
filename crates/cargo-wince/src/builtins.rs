@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use crate::{CROSS, TARGET, asm, run};
+use crate::{CROSS, TARGET, asm, atomics, run};
 
 pub fn build(sysroot: &Path, destination: &Path) -> Result<(), String> {
     let result = Command::new("rustc")
@@ -16,10 +16,24 @@ pub fn build(sysroot: &Path, destination: &Path) -> Result<(), String> {
 
     let rust_root = String::from_utf8(result.stdout).map_err(|error| error.to_string())?;
 
-    let source = Path::new(rust_root.trim())
-        .join("lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins/src/lib.rs");
+    let original =
+        Path::new(rust_root.trim()).join("lib/rustlib/src/rust/library/compiler-builtins");
 
     fs::create_dir_all(destination).map_err(|error| error.to_string())?;
+
+    let staging = destination.join("compiler-builtins-source");
+
+    if staging.exists() {
+        fs::remove_dir_all(&staging).map_err(|error| error.to_string())?;
+    }
+
+    run(Command::new("cp").arg("-R").arg(&original).arg(&staging))?;
+
+    let patched = staging.join("compiler-builtins");
+
+    atomics::patch(&patched)?;
+
+    let source = patched.join("src/lib.rs");
 
     let assembly = destination.join("compiler_builtins.s");
     let converted = destination.join("compiler_builtins-wince.s");
@@ -42,6 +56,8 @@ pub fn build(sysroot: &Path, destination: &Path) -> Result<(), String> {
         ])
         .arg(sysroot)
         .args([
+            "--cfg",
+            "kernel_user_helpers",
             "--cfg",
             "feature=\"arch\"",
             "--cfg",
@@ -70,6 +86,10 @@ pub fn build(sysroot: &Path, destination: &Path) -> Result<(), String> {
         .arg(&object)
         .arg(&converted))?;
 
+    if archive.exists() {
+        fs::remove_file(&archive).map_err(|error| error.to_string())?;
+    }
+
     run(Command::new(format!("{CROSS}-ar"))
         .arg("rcs")
         .arg(&archive)
@@ -78,6 +98,8 @@ pub fn build(sysroot: &Path, destination: &Path) -> Result<(), String> {
     for path in [&assembly, &converted, &object] {
         fs::remove_file(path).map_err(|error| error.to_string())?;
     }
+
+    fs::remove_dir_all(&staging).map_err(|error| error.to_string())?;
 
     println!("Built: {}", archive.display());
 

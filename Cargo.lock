@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "atomic-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+]
+
+[[package]]
 name = "cargo-wince"
 version = "0.1.0"
 

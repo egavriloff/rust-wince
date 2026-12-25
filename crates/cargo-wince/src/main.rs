@@ -3,6 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 mod asm;
+mod atomics;
 mod builtins;
 
 const TARGET: &str = "armv5te-unknown-linux-gnueabi";
