@@ -110,3 +110,9 @@ impl<T> Drop for MutexGuard<'_, T> {
         }
     }
 }
+
+impl<'a, T> MutexGuard<'a, T> {
+    pub(super) fn mutex(&self) -> &'a Mutex<T> {
+        self.mutex
+    }
+}
