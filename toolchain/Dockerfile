@@ -109,7 +109,7 @@ RUN HOST="$(rustc -vV | sed -n 's/^host: //p')" \
     && TARGET_ENV="$(echo "${RUST_TARGET}" | tr '[:lower:]-' '[:upper:]_')" \
     && env \
         "CARGO_TARGET_${HOST_ENV}_LINKER=clang-16" \
-        "CARGO_TARGET_${TARGET_ENV}_RUSTFLAGS=-C embed-bitcode=yes -C panic=abort" \
+        "CARGO_TARGET_${TARGET_ENV}_RUSTFLAGS=-C embed-bitcode=yes -C panic=abort -C llvm-args=--arm-assume-misaligned-load-store -C target-feature=+strict-align" \
         RUSTC_BOOTSTRAP=1 \
         cargo build \
             --manifest-path /tmp/sysroot/Cargo.toml \

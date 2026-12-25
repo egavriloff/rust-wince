@@ -42,7 +42,7 @@ fn build(package: &str) -> Result<(), String> {
 
     let rustflags = format!(
         "--sysroot {sysroot} \
-         -C relocation-model=static \
+         -C relocation-model=static -C llvm-args=--arm-assume-misaligned-load-store -C target-feature=+strict-align \
          -C embed-bitcode=yes"
     );
 
