@@ -15,3 +15,5 @@ pub use wince_macros::main;
 mod text_dialog;
 
 pub use text_dialog::text_dialog;
+
+pub mod time;

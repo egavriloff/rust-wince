@@ -42,6 +42,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "time-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-sys",
+]
+
+[[package]]
 name = "wince"
 version = "0.1.0"
 dependencies = [

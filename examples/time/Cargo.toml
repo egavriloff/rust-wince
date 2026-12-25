@@ -1,0 +1,16 @@
+[package]
+name = "time-wince"
+version = "0.1.0"
+edition = "2024"
+publish = false
+autobins = false
+
+[lib]
+path = "src/main.rs"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+wince = { path = "../../crates/wince" }
+wince-sys = { path = "../../crates/wince-sys" }

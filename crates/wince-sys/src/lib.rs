@@ -6,3 +6,5 @@ pub mod coredll;
 pub mod types;
 
 pub mod window;
+
+pub mod time;
