@@ -5,7 +5,7 @@ extern crate alloc;
 
 use alloc::vec::Vec;
 use wince::io::ErrorKind;
-use wince::sync::{Arc, Condvar, Mutex};
+use wince::sync::{Arc, Condvar, Mutex, RwLock};
 use wince::thread;
 use wince::time::{Duration, Instant};
 
@@ -50,6 +50,9 @@ fn main() {
     test_timeout();
     test_wait_while();
     test_timeout_notify();
+
+    test_rwlock();
+    test_rwlock_concurrent();
 
     wince::message_box("All synchronization tests passed!");
 }
@@ -166,4 +169,80 @@ fn test_timeout_notify() {
 
     drop(guard);
     handle.join().unwrap();
+}
+
+fn test_rwlock() {
+    let lock = RwLock::new(42u32);
+
+    let a = lock.read().unwrap();
+    let b = lock.try_read().unwrap();
+
+    assert_eq!(*a, 42);
+    assert_eq!(*b, 42);
+
+    assert!(matches!(
+        lock.try_write(),
+        Err(error) if error.kind() == ErrorKind::WouldBlock
+    ));
+
+    drop(a);
+    drop(b);
+
+    {
+        let mut writer = lock.write().unwrap();
+        *writer = 100;
+
+        assert!(matches!(
+            lock.try_read(),
+            Err(error) if error.kind() == ErrorKind::WouldBlock
+        ));
+
+        assert!(matches!(
+            lock.try_write(),
+            Err(error) if error.kind() == ErrorKind::WouldBlock
+        ));
+    }
+
+    assert_eq!(*lock.read().unwrap(), 100);
+    *lock.try_write().unwrap() = 200;
+    assert_eq!(*lock.read().unwrap(), 200);
+}
+
+fn test_rwlock_concurrent() {
+    let shared = Arc::new(RwLock::new((0u32, 0u32)));
+    let mut handles = Vec::new();
+
+    for _ in 0..2 {
+        let shared = Arc::clone(&shared);
+
+        handles.push(thread::spawn(move || {
+            for _ in 0..5_000 {
+                let mut guard = shared.write().unwrap();
+
+                guard.0 += 1;
+                thread::yield_now();
+                guard.1 += 1;
+            }
+        }));
+    }
+
+    for _ in 0..4 {
+        let shared = Arc::clone(&shared);
+
+        handles.push(thread::spawn(move || {
+            for _ in 0..5_000 {
+                let guard = shared.read().unwrap();
+
+                assert_eq!(guard.0, guard.1);
+                thread::yield_now();
+                assert_eq!(guard.0, guard.1);
+            }
+        }));
+    }
+
+    for handle in handles {
+        handle.join().unwrap();
+    }
+
+    assert_eq!(*shared.read().unwrap(), (10_000, 10_000));
 }
