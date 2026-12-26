@@ -23,11 +23,7 @@ fn test() -> Result<()> {
     let copied = dir.join("copy.md");
     let content = "# Hello from Rust!";
 
-    match fs::create_dir(&dir) {
-        Ok(()) => {}
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(e),
-    }
+    fs::create_dir(&dir)?;
 
     check(dir.exists())?;
     check(dir.try_exists()?)?;
