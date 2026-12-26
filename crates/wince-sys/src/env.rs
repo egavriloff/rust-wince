@@ -37,3 +37,12 @@ unsafe extern "system" {
 unsafe extern "system" {
     pub fn GetProcAddressW(module: HINSTANCE, name: LPCWSTR) -> *mut core::ffi::c_void;
 }
+
+// wincrypt.h, dynamically resolved on CE. HCRYPTPROV is ULONG here.
+pub type HCRYPTPROV = DWORD;
+pub const PROV_RSA_FULL: DWORD = 1;
+pub const CRYPT_VERIFYCONTEXT: DWORD = 0xf0000000;
+pub type CryptAcquireContextW =
+    unsafe extern "system" fn(*mut HCRYPTPROV, LPCWSTR, LPCWSTR, DWORD, DWORD) -> BOOL;
+pub type CryptGenRandom = unsafe extern "system" fn(HCRYPTPROV, DWORD, *mut BYTE) -> BOOL;
+pub type CryptReleaseContext = unsafe extern "system" fn(HCRYPTPROV, DWORD) -> BOOL;

@@ -25,3 +25,6 @@ pub mod thread;
 pub mod sync;
 
 pub mod process;
+
+pub mod collections;
+pub mod hash;
