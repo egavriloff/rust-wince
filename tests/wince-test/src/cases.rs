@@ -131,6 +131,7 @@ pub static CASES: &[Case] = &[
     case!("intrinsics.division.v1", division()),
     case!("intrinsics.float.v1", floats()),
     case!("intrinsics.memory.v1", memory()),
+    case!("intrinsics.stack_alignment.v1", stack_alignment()),
     case!("atomic.rmw.v1", atomic::basic()),
     case!("atomic.mismatch.v1", mismatch()),
     case!("atomic.lanes.v1", lanes()),
@@ -301,6 +302,17 @@ fn floats() {
     assert!((black_box(0f32) / black_box(0f32)).is_nan());
     assert!((black_box(1.0f64) / black_box(0.0)).is_infinite());
 }
+#[inline(never)]
+fn stack_alignment() {
+    let remainder: u32;
+    // SAFETY: reads SP without changing registers other than the output.
+    unsafe {
+        core::arch::asm!("and {remainder}, sp, #7",
+            remainder = out(reg) remainder, options(nomem, nostack, preserves_flags));
+    }
+    assert_eq!(remainder, 0);
+}
+
 fn memory() {
     let mut a = black_box(*b"0123456789");
     a.copy_within(1..black_box(8), 3);

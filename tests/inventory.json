@@ -11,7 +11,8 @@
       "tests": [
         "intrinsics.division.v1",
         "intrinsics.float.v1",
-        "intrinsics.memory.v1"
+        "intrinsics.memory.v1",
+        "intrinsics.stack_alignment.v1"
       ],
       "verification": {
         "audit": "B",
@@ -795,7 +796,8 @@
       "implementation": "ce_extension",
       "scope": "Implemented CE-specific entry and dialogs. No std equivalent. No general application, resources, controls or layout framework yet. Manual UI checklist only for dialogs.",
       "tests": [
-        "runner.success.v1"
+        "runner.success.v1",
+        "intrinsics.stack_alignment.v1"
       ],
       "verification": {
         "audit": "B A",

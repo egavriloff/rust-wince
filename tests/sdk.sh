@@ -61,6 +61,11 @@ for exe in target/wince/bin/*.exe; do
     base=$(awk '$1=="ImageBase"{print $2}' "$out")
     rva=$(awk '$1=="AddressOfEntryPoint"{print $2}' "$out")
     ((16#$entry == 16#$base + 16#$rva && (16#$entry % 4) == 0))
+    # Verify the linked entry begins with the alignment thunk.
+    $cross-objdump -d --start-address="0x$entry" --stop-address="$((16#$entry + 32))" \
+        "target/wince/build/$(basename "$exe" .exe)/program.exe" > "${out%.txt}.entry.txt"
+    grep -Eq 'bic[[:space:]]+(r12|ip), r4, #7' "${out%.txt}.entry.txt"
+    grep -Eq 'mov[[:space:]]+sp, (r12|ip)' "${out%.txt}.entry.txt"
     grep -qi 'DLL Name: COREDLL.dll' "$out"
 done
 for name in CreateProcessW TerminateProcess WaitForSingleObject GetExitCodeProcess FlushFileBuffers InterlockedCompareExchange InterlockedExchange; do
