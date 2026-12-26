@@ -1,24 +1,27 @@
-use alloc::string::String;
+use crate::ffi::OsStr;
+use alloc::vec::Vec;
+const SLASH: u16 = 92;
+const QUOTE: u16 = 34;
 
-pub(super) fn quote(arg: &str, output: &mut String) {
-    output.push('"');
+pub(super) fn quote(arg: &OsStr, output: &mut Vec<u16>) {
+    output.push(QUOTE);
 
-    let mut slashes = 0;
+    let mut slashes = 0usize;
 
-    for ch in arg.chars() {
+    for ch in arg.encode_wide() {
         match ch {
-            '\\' => slashes += 1,
-            '"' => {
+            SLASH => slashes += 1,
+            QUOTE => {
                 for _ in 0..slashes * 2 + 1 {
-                    output.push('\\');
+                    output.push(SLASH);
                 }
 
-                output.push('"');
+                output.push(QUOTE);
                 slashes = 0;
             }
             _ => {
                 for _ in 0..slashes {
-                    output.push('\\');
+                    output.push(SLASH);
                 }
 
                 slashes = 0;
@@ -28,8 +31,8 @@ pub(super) fn quote(arg: &str, output: &mut String) {
     }
 
     for _ in 0..slashes * 2 {
-        output.push('\\');
+        output.push(SLASH);
     }
 
-    output.push('"');
+    output.push(QUOTE);
 }
