@@ -144,12 +144,13 @@ for differences, missing functionality, and verification status.
 | Module | Available functionality |
 | --- | --- |
 | `wince` | `#[wince::main]`, `message_box`, and `text_dialog`. |
+| `collections`, `hash` | Alloc collections, `HashMap`, `HashSet`, entry APIs and custom hashers. Default seeds can be predictable on provider failure. |
 | `ffi` | Lossless OS strings and NUL-terminated UTF-16 strings. |
 | `path` | CE paths, components, ancestors, name and extension editing, and filesystem queries. |
 | `fs` | Files, resizing, shared handle ownership, directory traversal, metadata, read-only attributes and timestamps. |
 | `io` | Cursors, stream adapters, vectored I/O, formatting, buffering, line writers and copy. |
-| `env` | Executable path, temporary directory, raw command line, and parsed arguments. |
-| `process` | Command arguments, spawn, status, child ID, wait, polling, bounded wait, kill and exit. |
+| `env` | Lossless executable and temporary paths, raw command line, `args` and `args_os`. |
+| `process` | OS-string commands and arguments, spawn, cached status, child ID, polling, bounded wait, kill, close and exit. |
 | `time` | `Duration`, `Instant`, `SystemTime`, and the Unix epoch. |
 | `thread` | Named and scoped threads, stack requests, join and polling, parking, sleep, yield, and TLS via `wince::thread_local!`. |
 | `sync` | `Arc`, `Weak`, mutexes, condition variables, reader-writer locks, barriers, `Once`, `OnceLock`, and `LazyLock`. |
@@ -195,6 +196,12 @@ passed all **114 SDK cases and 14 supervisor self-tests** on CERF
 run `000e3427`). Both runs confirmed cleanup for all 128 cases, with zero
 unexpected failures and zero SDK skips. TLS destructors run on normal SDK
 worker return.
+
+Stage 3.3 passed **121 SDK cases and 14 supervisor self-tests** on CERF
+(CE 5.2.1235, run `0446a5c5`) and the physical HP iPAQ 214 (CE 5.2.1711,
+run `0010c909`). Each run confirmed all 135 cleanups, with zero unexpected
+failures, zero SDK skips and no regressions against Stage 3.2. See the
+[Stage 3.3 verification record](docs/compatibility.md#stage-33-verified-native-runs).
 
 ## Roadmap
 

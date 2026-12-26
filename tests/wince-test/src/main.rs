@@ -23,7 +23,18 @@ mod supervisor;
 #[cfg(not(test))]
 #[wince::main]
 fn main() {
-    let Some(command) = native::command() else {
+    let Some(units) = native::command_units() else {
+        wince_runtime::exit(protocol::REJECTED)
+    };
+    // Only the noninteractive wide probe accepts an ill-formed command tail.
+    if units.starts_with(
+        &"\"--probe\" \"wide\" "
+            .encode_utf16()
+            .collect::<alloc::vec::Vec<_>>(),
+    ) {
+        cases::wide_probe()
+    }
+    let Ok(command) = alloc::string::String::from_utf16(units) else {
         wince_runtime::exit(protocol::REJECTED)
     };
     let command = command.trim();
@@ -139,3 +150,20 @@ pub mod sync;
 #[cfg(test)]
 #[path = "../../../crates/wince/src/thread/mod.rs"]
 pub mod thread;
+
+#[cfg(test)]
+#[path = "../../../crates/wince/src/collections/mod.rs"]
+pub mod collections;
+#[cfg(test)]
+mod collections_cases;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/env/mod.rs"]
+pub mod env;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/hash.rs"]
+pub mod hash;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/process/mod.rs"]
+pub mod process;
+#[cfg(test)]
+mod process_host;

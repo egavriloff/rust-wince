@@ -111,8 +111,8 @@ fn tls_registry() {
     assert_ne!(ids.0, ids.1);
 }
 #[unsafe(no_mangle)]
-extern "system" fn CloseHandle(_: wince_sys::types::HANDLE) -> i32 {
-    unreachable!()
+extern "system" fn CloseHandle(handle: wince_sys::types::HANDLE) -> i32 {
+    crate::process_host::close(handle)
 }
 
 // Reject creation after ownership has crossed the raw pointer boundary.

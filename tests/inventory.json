@@ -23,7 +23,7 @@
     {
       "family": "Heap and portable collections",
       "implementation": "implemented",
-      "scope": "Use extern crate alloc for Box, Rc, Vec, String, Cow, VecDeque, BTreeMap/Set, linked list, heap and formatting. Global process heap supplied.",
+      "scope": "wince::collections re-exports alloc collection types and modules. Use alloc directly for Box, Rc, Vec, String, Cow and formatting.",
       "tests": [
         "runtime.alloc.v1",
         "runtime.realloc.v1",
@@ -37,13 +37,19 @@
     },
     {
       "family": "Hash collections and OS services",
-      "implementation": "missing",
-      "scope": "No std HashMap, HashSet, RandomState or general OS entropy service in the SDK. Core hashing traits remain available.",
-      "tests": [],
+      "implementation": "partially_implemented",
+      "scope": "HashMap and HashSet with Entry, custom hashers, borrowed lookup, capacity, iterators and set operations. RandomState tries CryptoAPI, then a predictable counter. try_new rejects fallback. No general entropy service.",
+      "tests": [
+        "collections.collisions.v1",
+        "collections.entry.v1",
+        "collections.drops.v1",
+        "collections.sets.v1",
+        "collections.hashing.v1"
+      ],
       "verification": {
         "audit": "—",
-        "cerf": "uncovered",
-        "ipaq": "uncovered"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -724,9 +730,10 @@
     {
       "family": "env::current_exe/temp_dir",
       "implementation": "partially_implemented",
-      "scope": "Both return io::Result<PathBuf>. Std temp_dir returns a PathBuf directly. Fixed length, strict UTF-16 decoding.",
+      "scope": "Fallible MAX_PATH queries preserve arbitrary nonzero UTF-16 units in PathBuf.",
       "tests": [
-        "env.paths.v1"
+        "env.paths.v1",
+        "env.os.v1"
       ],
       "verification": {
         "audit": "B",
@@ -737,11 +744,13 @@
     {
       "family": "env::args",
       "implementation": "partially_implemented",
-      "scope": "Fallible eagerly allocated vector iterator, synthetic argv[0], plus raw_command_line extension. No args_os or std Args types.",
+      "scope": "Fallible Args and ArgsOs snapshots with synthetic argv[0], raw_command_line and raw_command_line_os. Strict string variants reject lone surrogates.",
       "tests": [
         "env.parser.v1",
         "env.args.v1",
-        "process.spawn.v1"
+        "process.spawn.v1",
+        "env.os.v1",
+        "process.wide.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -752,7 +761,7 @@
     {
       "family": "Other environment APIs",
       "implementation": "platform-limited",
-      "scope": "No current_dir/set_current_dir, variables, home directory, join_paths/split_paths or CE platform constants. Establish OS semantics before emulating desktop behavior.",
+      "scope": "No verified CE environment block or working directory. No home directory, join_paths/split_paths or platform constants.",
       "tests": [],
       "verification": {
         "audit": "—",
@@ -763,10 +772,11 @@
     {
       "family": "process::Command",
       "implementation": "partially_implemented",
-      "scope": "new/arg/args/spawn/status with path and UTF-8 arguments. No get_program/get_args, environment, working directory, stdio configuration or output.",
+      "scope": "OS-string program and arguments, get_program/get_args, spawn/status and Windows quoting. No desktop environment, working directory or stream configuration.",
       "tests": [
         "process.invalid.v1",
-        "process.spawn.v1"
+        "process.spawn.v1",
+        "process.wide.v1"
       ],
       "verification": {
         "audit": "B H A",
@@ -777,10 +787,11 @@
     {
       "family": "Child, ExitStatus",
       "implementation": "partially_implemented",
-      "scope": "id, wait, try_wait, kill, finite wait_timeout extension, success, code. No stdio or wait_with_output.",
+      "scope": "Cached wait, try_wait, finite wait_timeout, id, kill, explicit close, success, code, unsigned DWORD conversions and Display.",
       "tests": [
         "process.spawn.v1",
-        "process.kill.v1"
+        "process.kill.v1",
+        "process.wide.v1"
       ],
       "verification": {
         "audit": "B A",
@@ -806,7 +817,7 @@
     {
       "family": "Output, Stdio and pipe-backed child streams",
       "implementation": "platform-limited",
-      "scope": "No capture. Requires an OS transport and explicit inheritance rules. Prefer files for the initial runner.",
+      "scope": "No COREDLL CreatePipe or GetStdHandle imports. Stdio path exports alone do not establish isolated per-child redirection or bounded capture.",
       "tests": [],
       "verification": {
         "audit": "—",

@@ -46,6 +46,10 @@ pub fn executable() -> Os<String> {
 }
 
 pub fn command() -> Option<String> {
+    String::from_utf16(command_units()?).ok()
+}
+
+pub fn command_units() -> Option<&'static [u16]> {
     // SAFETY: CE owns the terminated command line for the process lifetime.
     // No thread mutates it. Reject excessive input before parsing child mode.
     unsafe {
@@ -54,7 +58,7 @@ pub fn command() -> Option<String> {
             return None;
         }
         let len = (0..1024).find(|&n| *p.add(n) == 0)?;
-        String::from_utf16(core::slice::from_raw_parts(p, len)).ok()
+        Some(core::slice::from_raw_parts(p, len))
     }
 }
 

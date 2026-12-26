@@ -708,3 +708,146 @@ These cases exercise the documented contracts on two ROMs. Formal ARM
 memory ordering, full ABI and interworking, and resource exhaustion
 remain open. The TLS lifecycle limits above still apply to main and
 foreign threads and forced termination.
+
+## Stage 3.3 collections, environment and processes
+
+The full registry now contains **121 SDK cases and 14 supervisor self-tests**.
+Five new `collections` cases cover collisions and growth, entries, destruction,
+set operations and hashing. `env.os.v1` checks the OS-string snapshots.
+`process.wide.v1` launches two successive bounded helpers, checks a negative
+exit code and repeated status, and explicitly closes each handle. A failed
+reap or close is an infrastructure error. The supervisor still uses its
+independent native bootstrap. Only the quoted `"--probe" "wide" ` prefix
+dispatches a potentially ill-formed UTF-16 tail to the headless probe.
+Normal child tokens and supervisor options still require Unicode.
+
+### Collection contracts
+
+`wince::collections` re-exports the alloc trees, heap, linked list, deque,
+their modules and `TryReserveError`. The SDK hash table uses separate chains
+of indices, one cached machine-word hash per entry and dense key/value
+storage. Resizing reuses hashes. Removal can move the last entry. Never rely
+on iteration order. Equal borrowed and owned keys must have matching hashes.
+Lookup is expected constant time and linear under a full collision.
+Reservation counts additional elements. Dropping a partial drain removes
+all remaining entries and retains allocation.
+
+Both collections support borrowed lookup, entries, custom builders,
+iteration, collection from iterators, retention and capacity management.
+Set entries follow the experimental 1.100.1 API as an SDK extension with
+the hasher omitted from entry types. This subset omits allocator parameters,
+`extract_if`, disjoint mutable lookup and set operators. Use the named set
+operations. The implementation uses core and alloc directly with no copied
+standard library source or additional Cargo dependencies.
+
+`wince::hash::DefaultHasher` wraps core's stable but deprecated keyed
+SipHash-2-4 implementation. Direct construction has fixed keys. Hash output
+is version-dependent. `RandomState` is also available under
+`collections::hash_map`. Each new state attempts to acquire a default
+`PROV_RSA_FULL` context with `CRYPT_VERIFYCONTEXT`, generate 16 bytes, and
+release the context. Clones reuse the same keys. All three functions are
+resolved before acquisition from the borrowed COREDLL module. The SDK
+headers and import archive agree on `CryptAcquireContextW`, `CryptGenRandom`
+and `CryptReleaseContext`. The archive also lists `CeGenRandom` without a
+matching declaration in the inspected headers.
+
+**Default hashing can be predictable.** Missing exports or failed acquisition,
+generation or release select a process-local wrapping 32-bit counter for
+`RandomState::new`. This fallback provides no security against adversarial
+keys. To reject fallback, use `RandomState::try_new()` and handle `None`
+before calling `HashMap::with_hasher` or `HashSet::with_hasher`. A successful
+provider call alone cannot establish entropy quality. The hashing case
+checks consistency regardless of provider availability. Host fixtures
+inject provider failures and check cleanup. No general random byte service
+is exposed.
+
+### Environment and process contracts
+
+- `args_os()` and `args()` return fallible, owned, double-ended snapshots.
+  CE supplies the command tail, so argv[0] comes from `current_exe()`.
+  `raw_command_line_os()` preserves the tail. String variants eagerly return
+  `InvalidData` for unpaired surrogates. `current_exe()` and `temp_dir()`
+  remain fallible, check MAX_PATH lengths and terminators, and retain lone
+  surrogates. Use `as_os_str()` or `into_os_string()` for native names.
+- `Command` accepts `AsRef<OsStr>` for program and arguments. Inspect them
+  through `get_program()` and `get_args()`. Spawn rejects empty programs and
+  embedded NULs. The program goes to CreateProcessW separately. Each argument
+  is quoted, with twice the backslashes at the end and twice plus one before
+  a literal quote. Applications using other command parsers may differ.
+- The primary thread handle is closed immediately. A failure is saved so
+  the caller can still supervise the process. `Child::close(self)` detaches
+  and reports a process close failure first, otherwise any saved thread
+  close failure. Drop makes one best-effort close without terminating.
+  `Command::status` waits indefinitely and checks close on success. Use
+  `spawn`, `wait_timeout`, `kill` and a second finite wait for bounded
+  supervision. A successful kill request alone does not confirm death.
+  Status is cached only after a signaled wait and successful exit query.
+  `code()` interprets the DWORD as signed and `into_raw()` preserves all bits.
+- The inspected COREDLL archive lacks `GetEnvironmentVariableW`,
+  `GetCurrentDirectoryW`, `GetStdHandle` and `CreatePipe` despite generic
+  winbase.h declarations. `GetStdioPathW` and `SetStdioPathW` symbols alone
+  establish neither isolated inheritance nor safe concurrent redirection.
+  CreateProcessW keeps inheritance disabled and environment, directory and
+  startup pointers null. Environment mutation, working directories, Stdio,
+  anonymous pipes and output capture remain unsupported. No capture or
+  deadlock test applies. The SDK does not read the fixed kernel data address
+  used by the header inline for GetCurrentProcessId.
+
+### Stage 3.3 verification
+
+- Source `e244a20de9ac49753f004d4639306d2337250967a8a92811ed482e5eb7be588d-dirty`
+  with build ID `5a81c1b5f9f45375bf0fab058c1fc9bf6426eaa97d73b985a6c98fd3783a17fc`.
+  SDK image `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9`,
+  rustc 1.100.1 (20ddd0171), Cargo 1.100.1 (3acc79c0c), LLVM 23.1.5.
+- `make test-host` passed formatting, 51 runner and two CLI tests, the
+  positive type control and seven compile-fail checks, plus eight Python
+  checks. The macro crate had no tests.
+- `make check-ce` built all 12 examples and the unfiltered runner once in a
+  disposable offline container. The 573,440-byte runner SHA-256 is
+  `221990b30ff0426501fc3bcc9176d56c0b73673b005a864176122746966d3e74`.
+  ARM little-endian PE, subsystem 9, entry RVA `0x1520`, only COREDLL.
+  Imports include the wide environment queries, process launch, wait,
+  termination, exit query, CloseHandle and dynamic lookup. CryptoAPI is
+  optional at load time. Entry aligns SP to eight bytes and restores it.
+  The provider call site saves six registers and reserves 48 bytes, passes
+  the fifth acquisition argument on the stack and calls through BLX.
+  The launch site saves r9 and passes the six trailing arguments on the
+  stack. CAS retains exchange barriers on success and mismatch.
+- ARM header probes checked CryptoAPI signatures, widths, flags and
+  PROCESS_INFORMATION layout. Clang ignored stdcall on the intermediate
+  ARM target. Rust retained its existing strict-align warning. Neither
+  check proves ROM interworking or memory ordering.
+
+### Stage 3.3 verified native runs
+
+| Profile | Reported OS | Run | Journal SHA-256 |
+| --- | --- | --- | --- |
+| CERF, PXA270, Windows Mobile 6 Professional | CE 5.2.1235, platform 3 | `0446a5c5` | `50043288192573c7e7c48fb952e86d66c667ea1e35f83b76ea452c132245a372` |
+| Physical HP iPAQ 214, PXA310, Windows Mobile 6 Classic | CE 5.2.1711, platform 3 | `0010c909` | `849ecb5ff3b6aa973384464b5777fa78ee7471b2f5fabbca6ff394140730f40e` |
+
+Both journals are under `target/wince/bin/wt-<run>/test-results.jsonl`.
+They match the manifest revision, build ID, SDK image, Rust version and
+ARMv5TE architecture. The build ID was also recomputed from the source
+tree. Both reports use the `unspecified` profile label. Device attribution
+follows the supplied run mapping and the matching reported OS builds.
+
+The host executable and the copy on the mounted iPAQ card
+(`/Volumes/IPAQ/Sandbox/wince-test.exe`) match the manifest SHA-256 above.
+CERF's configured host folder points to the host executable's directory.
+The CERF journal identifies the build, and the staged host file supplies
+the available byte-level evidence for that run.
+
+Each journal contains the complete 135-case registry in order, matching
+start and finish events for every planned case and a valid run-end record.
+The analyzer reported 121 SDK passes, 14 matching supervisor self-tests,
+zero unexpected failures, zero SDK skips and 135 confirmed cleanups per
+run. The expected supervisor skip fixture matched on both. All 128 Stage
+3.2 IDs were retained in order. The analyzer found no regressions against
+CERF run `043391e6` or iPAQ run `000e3427`, respectively.
+
+All seven added SDK cases passed on both ROMs, including UTF-16 transport
+of lone surrogates, repeated child status and confirmed helper cleanup.
+`collections.hashing.v1` checks hash consistency with either seed path
+and records no provider result. CryptoAPI availability, the branch used
+and entropy quality therefore remain unverified on each ROM. The provider
+failure and cleanup checks above are host fixture evidence.

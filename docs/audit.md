@@ -122,6 +122,18 @@ confirmed. [Stage 3.2 journals and build identity](compatibility.md#stage-32-ver
 | A2, T1 | Worker entry observed eight-byte Rust stack alignment. Named worker identity, parking and nested scoped joining passed, including forgotten handles. Actual stack reservation, general register and interworking probes, and resource limits remain open. |
 | Thread-local storage | Isolation, recursive initialization rejection and teardown before join returned passed for SDK workers. The SDK has no destructor hook for main or foreign threads, and forced termination skips cleanup. |
 
+### Stage 3.3 follow-up
+
+Both reference profiles passed all 121 SDK cases and matched all 14
+supervisor self-tests. Each run confirmed 135 cleanups and matched its
+Stage 3.2 baseline without regressions. New cases exercised hash collections,
+lossless environment strings, and bounded wide-argument self-spawn with
+repeated status and explicit close. The hashing case accepts both seed paths,
+so CryptoAPI availability and entropy quality remain unverified on each ROM.
+The original inventory below retains the audit baseline. See the
+[Stage 3.3 verification record](compatibility.md#stage-33-verified-native-runs)
+and the [current inventory](../tests/inventory.json).
+
 ## Build and architecture
 
 ### Source map

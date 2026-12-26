@@ -58,6 +58,8 @@ mod time;
 #[path = "../../../examples/ffi/src/checks.rs"]
 mod wide;
 
+#[path = "collections_cases.rs"]
+mod collections_cases;
 #[path = "concurrency.rs"]
 mod concurrency;
 #[path = "expansion.rs"]
@@ -290,6 +292,13 @@ pub static CASES: &[Case] = &[
     case!("process.invalid.v1", |dir| invalid(dir)),
     case!("process.spawn.v1", process(false)?),
     case!("process.kill.v1", process(true)?),
+    case!("collections.collisions.v1", collections_cases::collisions()),
+    case!("collections.entry.v1", collections_cases::entry()),
+    case!("collections.drops.v1", collections_cases::drops()),
+    case!("collections.sets.v1", collections_cases::sets()),
+    case!("collections.hashing.v1", collections_cases::hashing()),
+    case!("env.os.v1", os_args()?),
+    case!("process.wide.v1", wide_process()?),
 ];
 
 fn allocation() {
@@ -722,5 +731,69 @@ fn process(kill: bool) -> Result<()> {
     assert_eq!(c.try_wait()?, Some(status));
     assert_eq!(c.wait()?, status);
     c.kill()?;
+    Ok(())
+}
+
+fn os_args() -> Result<()> {
+    let mut args = env::args_os()?;
+    assert_eq!(args.next().unwrap(), env::current_exe()?.into_os_string());
+    assert!(args.eq(env::args()?.skip(1).map(wince::ffi::OsString::from)));
+    assert!(
+        env::raw_command_line_os()?
+            .encode_wide()
+            .eq(native::command().unwrap().encode_utf16())
+    );
+    assert!(env::temp_dir()?.as_os_str().encode_wide().all(|u| u != 0));
+    Ok(())
+}
+
+fn wide_args() -> [wince::ffi::OsString; 4] {
+    use wince::ffi::OsString;
+    [
+        "--probe".into(),
+        "wide".into(),
+        OsString::new(),
+        OsString::from_wide(&[0xd800, 9, 92, 34, 32, 0xdc00, 92, 92]),
+    ]
+}
+
+pub fn wide_probe() -> ! {
+    let ok = env::args_os().is_ok_and(|args| args.skip(1).eq(wide_args()))
+        && env::args().is_err_and(|e| e.kind() == ErrorKind::InvalidData)
+        && env::raw_command_line_os().is_ok_and(|s| s.to_str().is_none());
+    wince::process::exit(if ok { -17 } else { 65 })
+}
+
+fn wide_process() -> Result<()> {
+    let exe = native::executable().unwrap();
+    let mut command = Command::new(&exe);
+    command.args(wide_args());
+    assert_eq!(command.get_program(), exe.as_str());
+    assert!(
+        command
+            .get_args()
+            .eq(wide_args().iter().map(|s| s.as_os_str()))
+    );
+    for _ in 0..2 {
+        let mut c = match command.spawn() {
+            Ok(c) => c,
+            Err(e) if e.kind() == ErrorKind::InvalidData => {
+                child::infrastructure(None, "missing wide helper handle")
+            }
+            Err(e) => return Err(e),
+        };
+        let waited = c.wait_timeout(Duration::from_secs(6));
+        if !matches!(waited, Ok(Some(_))) {
+            stop(&mut c);
+        }
+        let repeated = c.try_wait();
+        if let Err(e) = c.close() {
+            child::infrastructure(e.raw_os_error().map(|n| n as u32), "wide helper close")
+        }
+        let status = waited?.ok_or(ErrorKind::Other)?;
+        assert_eq!(repeated?, Some(status));
+        assert_eq!(status.into_raw(), (-17i32) as u32);
+        assert_eq!(status.code(), Some(-17));
+    }
     Ok(())
 }
