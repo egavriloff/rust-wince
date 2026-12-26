@@ -91,3 +91,28 @@ impl<T> Drop for OnceLock<T> {
         }
     }
 }
+
+impl<T> OnceLock<T> {
+    pub fn wait(&self) -> &T {
+        self.once.wait();
+        self.get().unwrap()
+    }
+}
+impl<T> From<T> for OnceLock<T> {
+    fn from(value: T) -> Self {
+        let cell = Self::new();
+        cell.get_or_init(|| value);
+        cell
+    }
+}
+impl<T: Clone> Clone for OnceLock<T> {
+    fn clone(&self) -> Self {
+        self.get().cloned().map(Self::from).unwrap_or_default()
+    }
+}
+impl<T: PartialEq> PartialEq for OnceLock<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.get() == other.get()
+    }
+}
+impl<T: Eq> Eq for OnceLock<T> {}

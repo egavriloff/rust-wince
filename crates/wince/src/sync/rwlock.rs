@@ -21,7 +21,7 @@ unsafe impl<T: Send> Send for RwLock<T> {}
 unsafe impl<T: Send + Sync> Sync for RwLock<T> {}
 
 impl<T> RwLock<T> {
-    pub fn new(value: T) -> Self {
+    pub const fn new(value: T) -> Self {
         Self {
             state: Mutex::new(State {
                 readers: 0,
@@ -110,6 +110,16 @@ impl<T> RwLock<T> {
         })
     }
 
+    /// Panics terminate the process, so a lock cannot survive a panic poisoned.
+    pub fn is_poisoned(&self) -> bool {
+        false
+    }
+    pub fn clear_poison(&self) {}
+
+    pub fn into_inner(self) -> Result<T> {
+        Ok(self.value.into_inner())
+    }
+
     pub fn get_mut(&mut self) -> Result<&mut T> {
         Ok(self.value.get_mut())
     }
@@ -172,5 +182,38 @@ impl<T> Drop for RwLockWriteGuard<'_, T> {
             .changed
             .notify_all()
             .expect("Failed to notify waiters");
+    }
+}
+
+impl<T: Default> Default for RwLock<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+impl<T> From<T> for RwLock<T> {
+    fn from(value: T) -> Self {
+        Self::new(value)
+    }
+}
+
+// Shared references to a guard expose only &T. Drop stays on the owning thread.
+unsafe impl<T: Sync> Sync for RwLockReadGuard<'_, T> {}
+unsafe impl<T: Sync> Sync for RwLockWriteGuard<'_, T> {}
+
+impl<'a, T> RwLockWriteGuard<'a, T> {
+    /// Transfer exclusive ownership to one reader without a writer gap.
+    pub fn downgrade(s: Self) -> RwLockReadGuard<'a, T> {
+        let lock = s.lock;
+        let mut state = lock.state.lock().unwrap();
+        state.writer = false;
+        state.readers = 1;
+        core::mem::forget(s);
+        if state.waiting_writers == 0 {
+            lock.changed.notify_all().unwrap();
+        }
+        RwLockReadGuard {
+            lock,
+            marker: PhantomData,
+        }
     }
 }

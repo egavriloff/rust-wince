@@ -53,3 +53,29 @@ impl Default for Once {
         Self::new()
     }
 }
+
+/// Only the unpoisoned state can be observed under process-aborting panic.
+#[derive(Debug)]
+pub struct OnceState(());
+impl OnceState {
+    pub fn is_poisoned(&self) -> bool {
+        false
+    }
+}
+impl Once {
+    pub fn call_once_force(&self, f: impl FnOnce(&OnceState)) {
+        self.call_once(|| f(&OnceState(())))
+    }
+
+    /// Wait for another thread to complete initialization. Like call_once,
+    /// this polls at millisecond granularity and cannot resolve recursion.
+    pub fn wait(&self) {
+        while !self.is_completed() {
+            crate::thread::sleep(crate::time::Duration::from_millis(1));
+        }
+    }
+
+    pub fn wait_force(&self) {
+        self.wait()
+    }
+}

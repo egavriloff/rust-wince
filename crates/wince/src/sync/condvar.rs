@@ -50,12 +50,16 @@ impl Drop for Event {
     }
 }
 
+/// Each waiter queues a private auto-reset event before releasing its guard.
+/// Notifications are not buffered. A notification that removes the waiter
+/// before timeout cleanup wins even if the native wait already timed out.
+/// Always recheck the predicate under the mutex. Errors can consume the guard.
 pub struct Condvar {
     waiters: Mutex<Vec<Arc<Event>>>,
 }
 
 impl Condvar {
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             waiters: Mutex::new(Vec::new()),
         }

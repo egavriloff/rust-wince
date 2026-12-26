@@ -1,3 +1,9 @@
+//! CE synchronization. Lock and condition variable operations report I/O
+//! errors. Panics terminate the process, so poison cannot be observed and
+//! clearing it has no effect. Infallible waits panic on native failure.
+//! One-time initialization polls at 1 ms intervals during contention.
+//! Recursive initialization can deadlock.
+
 mod condvar;
 mod mutex;
 
@@ -19,3 +25,9 @@ mod once_lock;
 pub use once_lock::OnceLock;
 
 pub mod mpsc;
+
+mod barrier;
+mod lazy_lock;
+pub use barrier::{Barrier, BarrierWaitResult};
+pub use lazy_lock::LazyLock;
+pub use once::OnceState;
