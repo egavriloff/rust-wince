@@ -15,6 +15,7 @@ pub enum ErrorKind {
     WouldBlock,
     OutOfMemory,
     StorageFull,
+    Unsupported,
     Other,
 }
 

@@ -4,6 +4,29 @@ use alloc::vec::Vec;
 use super::{ErrorKind, Read, Result};
 
 pub trait BufRead: Read {
+    fn split(self, byte: u8) -> super::Split<Self>
+    where
+        Self: Sized,
+    {
+        super::Split(self, byte)
+    }
+    fn skip_until(&mut self, byte: u8) -> Result<usize> {
+        let mut total = 0;
+        loop {
+            let buf = match self.fill_buf() {
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                result => result?,
+            };
+            let end = buf.iter().position(|&b| b == byte);
+            let n = end.map_or(buf.len(), |i| i + 1);
+            self.consume(n);
+            total += n;
+            if end.is_some() || n == 0 {
+                return Ok(total);
+            }
+        }
+    }
+
     fn lines(self) -> super::Lines<Self>
     where
         Self: Sized,
@@ -51,12 +74,7 @@ pub trait BufRead: Read {
 
     fn read_line(&mut self, buf: &mut String) -> Result<usize> {
         let mut bytes = Vec::new();
-        let count = self.read_until(b'\n', &mut bytes)?;
-
-        let text = core::str::from_utf8(&bytes).map_err(|_| ErrorKind::InvalidData)?;
-
-        buf.push_str(text);
-
-        Ok(count)
+        let result = self.read_until(b'\n', &mut bytes);
+        super::read::append_text(buf, &bytes, result)
     }
 }

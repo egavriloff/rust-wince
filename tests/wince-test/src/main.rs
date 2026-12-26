@@ -118,3 +118,15 @@ mod portable {
         assert_eq!(io::Error::from_raw_os_error(999).raw_os_error(), Some(999));
     }
 }
+
+#[cfg(test)]
+mod expansion;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/fs/mod.rs"]
+pub mod fs;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/path/mod.rs"]
+pub mod path;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/time/mod.rs"]
+pub mod time;

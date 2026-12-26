@@ -43,3 +43,48 @@ pub struct WIN32_FIND_DATAW {
     pub dwOID: DWORD,
     pub cFileName: [WCHAR; MAX_PATH],
 }
+
+/// CE winbase.h includes an additional object ID after the desktop fields.
+#[repr(C)]
+pub struct BY_HANDLE_FILE_INFORMATION {
+    pub dwFileAttributes: DWORD,
+    pub ftCreationTime: FILETIME,
+    pub ftLastAccessTime: FILETIME,
+    pub ftLastWriteTime: FILETIME,
+    pub dwVolumeSerialNumber: DWORD,
+    pub nFileSizeHigh: DWORD,
+    pub nFileSizeLow: DWORD,
+    pub nNumberOfLinks: DWORD,
+    pub nFileIndexHigh: DWORD,
+    pub nFileIndexLow: DWORD,
+    pub dwOID: DWORD,
+}
+
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    type Find = WIN32_FIND_DATAW;
+    assert!(size_of::<Find>() == 560 && align_of::<Find>() == 4);
+    assert!(offset_of!(Find, dwFileAttributes) == 0);
+    assert!(offset_of!(Find, ftCreationTime) == 4);
+    assert!(offset_of!(Find, ftLastAccessTime) == 12);
+    assert!(offset_of!(Find, ftLastWriteTime) == 20);
+    assert!(offset_of!(Find, nFileSizeHigh) == 28);
+    assert!(offset_of!(Find, nFileSizeLow) == 32);
+    assert!(offset_of!(Find, dwOID) == 36);
+    assert!(offset_of!(Find, cFileName) == 40);
+    type F = BY_HANDLE_FILE_INFORMATION;
+    assert!(size_of::<FILETIME>() == 8 && align_of::<FILETIME>() == 4);
+    assert!(offset_of!(FILETIME, dwLowDateTime) == 0 && offset_of!(FILETIME, dwHighDateTime) == 4);
+    assert!(size_of::<F>() == 56 && align_of::<F>() == 4);
+    assert!(offset_of!(F, dwFileAttributes) == 0);
+    assert!(offset_of!(F, ftCreationTime) == 4);
+    assert!(offset_of!(F, ftLastAccessTime) == 12);
+    assert!(offset_of!(F, ftLastWriteTime) == 20);
+    assert!(offset_of!(F, dwVolumeSerialNumber) == 28);
+    assert!(offset_of!(F, nFileSizeHigh) == 32);
+    assert!(offset_of!(F, nFileSizeLow) == 36);
+    assert!(offset_of!(F, nNumberOfLinks) == 40);
+    assert!(offset_of!(F, nFileIndexHigh) == 44);
+    assert!(offset_of!(F, nFileIndexLow) == 48);
+    assert!(offset_of!(F, dwOID) == 52);
+};

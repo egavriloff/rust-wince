@@ -6,6 +6,7 @@ use crate::io::{ErrorKind, Result};
 
 #[derive(Clone, Debug, Default)]
 pub struct OpenOptions {
+    share: Option<u32>,
     read: bool,
     write: bool,
     append: bool,
@@ -17,6 +18,13 @@ pub struct OpenOptions {
 impl OpenOptions {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// CE extension. Defaults to FILE_SHARE_READ | FILE_SHARE_WRITE.
+    /// Use zero to request exclusive access. Only these two flags are supported.
+    pub fn share_mode(&mut self, mode: u32) -> &mut Self {
+        self.share = Some(mode);
+        self
     }
 
     pub fn read(&mut self, value: bool) -> &mut Self {
@@ -87,6 +95,11 @@ impl OpenOptions {
             }
         };
 
-        File::open_inner(path.as_ref(), access, disposition, self.append)
+        let allowed = FILE_SHARE_READ | FILE_SHARE_WRITE;
+        let share = self.share.unwrap_or(allowed);
+        if share & !allowed != 0 {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        File::open_inner(path.as_ref(), access, disposition, self.append, share)
     }
 }

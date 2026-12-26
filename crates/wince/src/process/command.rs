@@ -44,7 +44,7 @@ impl Command {
     }
 
     pub fn spawn(&mut self) -> Result<Child> {
-        let program = self.program.as_path().as_str();
+        let program = self.program.to_str().ok_or(ErrorKind::InvalidInput)?;
 
         if program.is_empty() {
             return Err(ErrorKind::InvalidInput.into());

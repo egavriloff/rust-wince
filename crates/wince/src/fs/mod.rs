@@ -1,3 +1,10 @@
+//! CE filesystem operations use literal UTF-16 paths, including lone surrogates.
+//! Both separators become backslashes. Empty paths (except create_dir_all),
+//! NUL, wildcards and paths exceeding 259 UTF-16 units are rejected. Directory
+//! searches also need room for the separator and wildcard. Relative paths,
+//! roots and trailing separators remain subject to the volume's native rules.
+//! Boolean Path queries hide errors. Use try_exists or metadata for diagnostics.
+//! Timestamp precision and handle duplication depend on the driver.
 mod file;
 mod metadata;
 mod open_options;
@@ -12,10 +19,13 @@ use crate::io::{Error, ErrorKind, Read, Result, Write};
 use crate::path::Path;
 
 pub use file::File;
-pub use metadata::{Metadata, metadata};
+pub use metadata::{
+    FileTimes, FileType, Metadata, Permissions, metadata, set_permissions, set_times,
+};
 pub use open_options::OpenOptions;
 pub use operations::{
-    copy, create_dir, create_dir_all, remove_dir, remove_dir_all, remove_file, rename,
+    DirBuilder, copy, create_dir, create_dir_all, exists, remove_dir, remove_dir_all, remove_file,
+    rename,
 };
 pub use read_dir::{DirEntry, ReadDir, read_dir};
 

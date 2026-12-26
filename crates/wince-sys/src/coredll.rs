@@ -131,3 +131,26 @@ unsafe extern "system" {
         bFailIfExists: BOOL,
     ) -> BOOL;
 }
+
+pub const DUPLICATE_SAME_ACCESS: DWORD = 2;
+
+unsafe extern "system" {
+    pub fn SetEndOfFile(file: HANDLE) -> BOOL;
+    pub fn GetFileInformationByHandle(file: HANDLE, info: *mut BY_HANDLE_FILE_INFORMATION) -> BOOL;
+    pub fn SetFileAttributesW(path: LPCWSTR, attributes: DWORD) -> BOOL;
+    pub fn SetFileTime(
+        file: HANDLE,
+        created: *const FILETIME,
+        accessed: *const FILETIME,
+        modified: *const FILETIME,
+    ) -> BOOL;
+    pub fn DuplicateHandle(
+        source_process: HANDLE,
+        source: HANDLE,
+        target_process: HANDLE,
+        target: *mut HANDLE,
+        access: DWORD,
+        inherit: BOOL,
+        options: DWORD,
+    ) -> BOOL;
+}

@@ -5,6 +5,7 @@ use super::{BufRead, Read, Result};
 
 const DEFAULT_BUF_SIZE: usize = 8 * 1024;
 
+#[derive(Debug)]
 pub struct BufReader<R> {
     inner: R,
     buf: Vec<u8>,
@@ -29,7 +30,8 @@ impl<R: Read> BufReader<R> {
             cap: 0,
         }
     }
-
+}
+impl<R> BufReader<R> {
     pub fn get_ref(&self) -> &R {
         &self.inner
     }
@@ -52,12 +54,26 @@ impl<R: Read> BufReader<R> {
 }
 
 impl<R: Read> Read for BufReader<R> {
+    fn read_vectored(&mut self, bufs: &mut [super::IoSliceMut<'_>]) -> Result<usize> {
+        let len = bufs.iter().fold(0usize, |n, b| n.saturating_add(b.len()));
+        if self.pos == self.cap && len >= self.buf.len() {
+            self.pos = 0;
+            self.cap = 0;
+            return self.inner.read_vectored(bufs);
+        }
+        let count = self.fill_buf()?.read_vectored(bufs)?;
+        self.consume(count);
+        Ok(count)
+    }
+
     fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
         if buf.is_empty() {
             return Ok(0);
         }
 
         if self.pos == self.cap && buf.len() >= self.buf.len() {
+            self.pos = 0;
+            self.cap = 0;
             return self.inner.read(buf);
         }
 
@@ -88,7 +104,25 @@ impl<R: Read> BufRead for BufReader<R> {
     }
 }
 
-impl<R: Read + super::Seek> super::Seek for BufReader<R> {
+impl<R: super::Seek> BufReader<R> {
+    /// Reuse buffered data when the new position lies within it.
+    pub fn seek_relative(&mut self, offset: i64) -> Result<()> {
+        super::Seek::seek_relative(self, offset)
+    }
+}
+impl<R: super::Seek> super::Seek for BufReader<R> {
+    fn seek_relative(&mut self, offset: i64) -> Result<()> {
+        if let Some(pos) = (self.pos as u64)
+            .checked_add_signed(offset)
+            .filter(|p| *p <= self.cap as u64)
+        {
+            self.pos = pos as usize;
+            Ok(())
+        } else {
+            self.seek(super::SeekFrom::Current(offset)).map(|_| ())
+        }
+    }
+
     fn seek(&mut self, pos: super::SeekFrom) -> Result<u64> {
         use super::SeekFrom;
 

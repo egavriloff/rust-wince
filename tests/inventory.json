@@ -61,13 +61,16 @@
     },
     {
       "family": "ffi::OsStr, OsString, Windows wide extensions",
-      "implementation": "missing",
-      "scope": "No lossless native OS string or standard Windows conversion traits.",
-      "tests": [],
+      "implementation": "partially_implemented",
+      "scope": "Borrowed and owned WTF-8 with inherent from_wide and encode_wide, strict/lossy Unicode views, fallible ownership conversion, growth and capacity controls. Interior NUL accepted until the C boundary.",
+      "tests": [
+        "ffi.os_strings.v1",
+        "path.edit.v1"
+      ],
       "verification": {
         "audit": "—",
-        "cerf": "uncovered",
-        "ipaq": "uncovered"
+        "cerf": "pending",
+        "ipaq": "pending"
       }
     },
     {
@@ -90,10 +93,12 @@
     {
       "family": "path separators, Path",
       "implementation": "partially_implemented",
-      "scope": "MAIN_SEPARATOR, string variant, is_separator, new/as_str, root/absolute/relative, file name/stem/extension, parent, join, to_path_buf, Display and lexical comparisons. UTF-8 only. Missing std components, prefixes, ancestors, iter, strip/trim prefix, starts/ends with, is_empty, file_prefix and name/extension builders.",
+      "scope": "CE root, two separators, lossless OS strings, components, iter, ancestors, starts/ends with, strip/trim prefix, parent, join, name/stem/prefix/extension and builders. Raw spelling equality and legacy UTF-8 name accessors retained.",
       "tests": [
         "path.parts.v1",
-        "path.lexical.v1"
+        "path.lexical.v1",
+        "path.components.v1",
+        "path.edit.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -104,9 +109,10 @@
     {
       "family": "PathBuf",
       "implementation": "partially_implemented",
-      "scope": "new, Default, as_path, push/pop, clear, into_string, conversions from str, String and borrowed Path. Missing reserve/capacity management, set_file_name, set_extension, add_extension and OS-string conversions.",
+      "scope": "Path editing, name and extension replacement/addition, push/pop, reserve/shrink, iteration, collection and OS string conversions. Legacy into_string requires Unicode. Pushing an empty path can add a trailing separator.",
       "tests": [
-        "path.push.v1"
+        "path.push.v1",
+        "path.edit.v1"
       ],
       "verification": {
         "audit": "B",
@@ -117,9 +123,10 @@
     {
       "family": "Path filesystem queries",
       "implementation": "partially_implemented",
-      "scope": "exists, try_exists, is_file, is_dir, metadata. Boolean helpers hide errors. Missing Path::read_dir, canonicalization, link operations and free path::absolute.",
+      "scope": "exists, try_exists, is_file, is_dir, metadata and read_dir. Boolean helpers hide errors. No canonicalization or links.",
       "tests": [
-        "fs.metadata.v1"
+        "fs.metadata.v1",
+        "fs.literals.v1"
       ],
       "verification": {
         "audit": "B",
@@ -130,9 +137,10 @@
     {
       "family": "Desktop drive letters, UNC prefixes, lossless path round trips",
       "implementation": "platform-limited",
-      "scope": "Leading slash or backslash denotes root in this model. No desktop namespace parser. Establish accepted CE spellings per volume.",
+      "scope": "Leading slash or backslash denotes one CE root. No desktop namespace parser. Native names round-trip through OS strings. Volume acceptance varies.",
       "tests": [
-        "path.lexical.v1"
+        "path.lexical.v1",
+        "ffi.os_strings.v1"
       ],
       "verification": {
         "audit": "S",
@@ -143,9 +151,10 @@
     {
       "family": "io::Result, Error, ErrorKind",
       "implementation": "partially_implemented",
-      "scope": "Copyable kind plus optional raw i32, last_os_error, from_raw_os_error, raw_os_error, kind, From kind, Display and Error. Twelve kinds. Missing custom payloads, new/other, reference access, downcast, timeout and detailed directory/network kinds.",
+      "scope": "Copyable kind and optional raw i32, last_os_error, from_raw_os_error, raw_os_error, kind, From kind, Display and Error. Includes Unsupported for unavailable timestamps. No custom payloads.",
       "tests": [
-        "io.errors.v1"
+        "io.errors.v1",
+        "fs.times.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -156,11 +165,14 @@
     {
       "family": "Read",
       "implementation": "partially_implemented",
-      "scope": "read, read_exact, read_to_end, read_to_string. Missing read_vectored, by_ref, bytes, chain, take and common forwarding implementations.",
+      "scope": "Scalar and vectored reads, exact, to end/string, bytes, chain, take, by_ref, slices and mutable references.",
       "tests": [
         "io.until.v1",
         "io.string.v1",
-        "io.partial_read.v1"
+        "io.partial_read.v1",
+        "io.adapters.v1",
+        "io.vectored.v1",
+        "io.recovery.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -171,10 +183,13 @@
     {
       "family": "Write",
       "implementation": "partially_implemented",
-      "scope": "write, write_all, flush. Missing write_fmt, by_ref, write_vectored and std-style adapters for Vec, slices and references.",
+      "scope": "Scalar and vectored writes, write_all, write_fmt, flush, by_ref, Vec, slices and mutable references.",
       "tests": [
         "io.write.v1",
-        "io.partial_write.v1"
+        "io.partial_write.v1",
+        "io.vectored.v1",
+        "io.line_writer.v1",
+        "io.recovery.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -184,11 +199,13 @@
     },
     {
       "family": "Seek and SeekFrom",
-      "implementation": "partially_implemented",
-      "scope": "Start, End, Current, seek, rewind and stream_position. Missing seek_relative.",
+      "implementation": "implemented",
+      "scope": "Start, End, Current, seek, seek_relative, rewind and stream_position.",
       "tests": [
         "io.seek_read.v1",
-        "io.seek_write.v1"
+        "io.seek_write.v1",
+        "io.cursor.v1",
+        "io.streams.v1"
       ],
       "verification": {
         "audit": "B",
@@ -198,12 +215,14 @@
     },
     {
       "family": "BufRead, Lines",
-      "implementation": "partially_implemented",
-      "scope": "fill_buf, consume, read_until, read_line and lines with CRLF handling. Missing split and skip_until.",
+      "implementation": "implemented",
+      "scope": "fill_buf, consume, read_until, skip_until, read_line, split and lines with CRLF handling.",
       "tests": [
         "io.read_line.v1",
         "io.until.v1",
-        "io.lines.v1"
+        "io.lines.v1",
+        "io.streams.v1",
+        "io.adapters.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -214,11 +233,12 @@
     {
       "family": "BufReader",
       "implementation": "implemented",
-      "scope": "Basic new/with_capacity, inner getters, into_inner, buffer, capacity, Read, BufRead and Seek with position adjustment. Bounds and trait gaps above apply.",
+      "scope": "Construction, getters, into_inner, buffer, capacity, scalar/vectored reads, BufRead, position adjustment and in-buffer relative seek.",
       "tests": [
         "io.read_line.v1",
         "io.seek_read.v1",
-        "io.zero_capacity.v1"
+        "io.zero_capacity.v1",
+        "io.streams.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -228,13 +248,14 @@
     },
     {
       "family": "BufWriter",
-      "implementation": "partially_implemented",
-      "scope": "Construction, capacity, buffer, getters, Write, Seek and best-effort drop. Missing into_inner, into_parts and recoverable extraction errors.",
+      "implementation": "implemented",
+      "scope": "Construction, buffer, capacity, getters, Write, Seek, best-effort drop, into_inner with IntoInnerError, into_parts and WriterPanicked.",
       "tests": [
         "io.write.v1",
         "io.seek_write.v1",
         "io.partial_write.v1",
-        "io.zero_capacity.v1"
+        "io.zero_capacity.v1",
+        "io.recovery.v1"
       ],
       "verification": {
         "audit": "B H",
@@ -257,13 +278,18 @@
     },
     {
       "family": "Other I/O conveniences",
-      "implementation": "missing",
-      "scope": "io::read_to_string free function, Cursor, LineWriter, empty, repeat, sink, IoSlice, IoSliceMut and I/O prelude.",
-      "tests": [],
+      "implementation": "implemented",
+      "scope": "read_to_string, Cursor for growable and fixed buffers, LineWriter, empty, repeat, sink, IoSlice and IoSliceMut with advancement, io::prelude. CE files use scalar fallback.",
+      "tests": [
+        "io.cursor.v1",
+        "io.line_writer.v1",
+        "io.streams.v1",
+        "io.vectored.v1"
+      ],
       "verification": {
         "audit": "—",
-        "cerf": "uncovered",
-        "ipaq": "uncovered"
+        "cerf": "pending",
+        "ipaq": "pending"
       }
     },
     {
@@ -295,11 +321,14 @@
     {
       "family": "File",
       "implementation": "partially_implemented",
-      "scope": "open/create/options/sync_all, Read, Write, Seek and Drop. Missing File::create_new shorthand, sync_data, set_len, handle metadata, try_clone, permissions and time setters. File locking needs CE review.",
+      "scope": "open/create/create_new/options, sync_all and sync_data, resizing with seek restoration, handle metadata and time setters, try_clone shares ownership of the original CE handle, its cursor and its sharing restrictions until final drop. File remains single-threaded. Owned and shared-reference I/O. No handle permission setter or locking.",
       "tests": [
         "fs.exclusive.v1",
         "io.seek_read.v1",
-        "io.seek_write.v1"
+        "io.seek_write.v1",
+        "fs.resize.v1",
+        "fs.duplicate.v1",
+        "fs.times.v1"
       ],
       "verification": {
         "audit": "B",
@@ -310,10 +339,11 @@
     {
       "family": "OpenOptions",
       "implementation": "partially_implemented",
-      "scope": "new, default, read, write, append, truncate, create, create_new and open. Append placement races. Share mode fixed.",
+      "scope": "Read/write/append, truncate and creation flags plus CE share_mode. Append uses separate seek and write calls.",
       "tests": [
         "fs.exclusive.v1",
-        "fs.append.v1"
+        "fs.append.v1",
+        "fs.options.v1"
       ],
       "verification": {
         "audit": "B",
@@ -324,9 +354,12 @@
     {
       "family": "Metadata, metadata",
       "implementation": "partially_implemented",
-      "scope": "len/is_empty/is_dir/is_file/is_readonly. No FileType, Permissions, created/accessed/modified or timestamp setters. Any non-directory is classified as a file.",
+      "scope": "Length, file/directory type, read-only permissions, created/accessed/modified with Unsupported for zero FILETIME. Path, handle and directory records.",
       "tests": [
-        "fs.metadata.v1"
+        "fs.metadata.v1",
+        "fs.resize.v1",
+        "fs.permissions.v1",
+        "fs.times.v1"
       ],
       "verification": {
         "audit": "B",
@@ -337,11 +370,12 @@
     {
       "family": "read_dir, ReadDir, DirEntry",
       "implementation": "partially_implemented",
-      "scope": "Fallible iterator, path, UTF-8 file name, cached metadata. Missing file_type. No raw-name fallback.",
+      "scope": "Fallible search, lossless OsString names returned by DirEntry::file_name (formerly String), cached metadata and file_type. Directory patterns are internal only.",
       "tests": [
         "fs.enumerate.v1",
         "fs.empty_tree.v1",
-        "fs.enumerate_errors.v1"
+        "fs.enumerate_errors.v1",
+        "fs.literals.v1"
       ],
       "verification": {
         "audit": "B",
@@ -352,13 +386,14 @@
     {
       "family": "Directory and file mutation",
       "implementation": "implemented",
-      "scope": "create_dir, create_dir_all, remove_dir, remove_dir_all, remove_file for the basic CE cases. Recursive operations can partially complete.",
+      "scope": "Creation, iterative removal, file removal and recursive directory creation. Reject parent traversal on tree removal. Partial changes possible on errors.",
       "tests": [
         "fs.metadata.v1",
         "fs.nested.v1",
         "fs.empty_tree.v1",
         "fs.enumerate_errors.v1",
-        "fs.exclusive.v1"
+        "fs.exclusive.v1",
+        "fs.literals.v1"
       ],
       "verification": {
         "audit": "B",
@@ -382,13 +417,17 @@
     },
     {
       "family": "Other filesystem operations",
-      "implementation": "missing",
-      "scope": "Free fs::exists, DirBuilder, FileTimes, set_times, set_permissions and canonicalization.",
-      "tests": [],
+      "implementation": "partially_implemented",
+      "scope": "exists, DirBuilder, FileTimes, set_times for writable files and set_permissions for read-only attributes. No canonicalization.",
+      "tests": [
+        "fs.literals.v1",
+        "fs.permissions.v1",
+        "fs.times.v1"
+      ],
       "verification": {
         "audit": "—",
-        "cerf": "uncovered",
-        "ipaq": "uncovered"
+        "cerf": "pending",
+        "ipaq": "pending"
       }
     },
     {

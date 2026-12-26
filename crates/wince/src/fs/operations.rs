@@ -7,7 +7,7 @@ use wince_sys::types::{BOOL, FALSE};
 use super::path::wide_path;
 use crate::io::{Error, Result};
 
-fn check(result: BOOL) -> Result<()> {
+pub(super) fn check(result: BOOL) -> Result<()> {
     if result == FALSE {
         Err(Error::last_os_error())
     } else {
@@ -51,22 +51,18 @@ pub fn copy<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<u64> {
 }
 
 pub fn create_dir_all<P: AsRef<Path>>(path: P) -> Result<()> {
-    use crate::path::{PathBuf, is_separator};
-
+    use crate::path::{Component, PathBuf};
     let path = path.as_ref();
-    let mut current = PathBuf::new();
-
-    if path.is_absolute() {
-        current.push("\\");
+    if path.is_empty() {
+        return Ok(());
     }
-
-    for component in path.as_str().split(is_separator) {
-        if component.is_empty() || component == "." {
+    wide_path(path)?;
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        current.push(component);
+        if !matches!(component, Component::Normal(_)) {
             continue;
         }
-
-        current.push(component);
-
         match create_dir(&current) {
             Ok(()) => {}
             Err(error) => {
@@ -85,23 +81,61 @@ pub fn create_dir_all<P: AsRef<Path>>(path: P) -> Result<()> {
     Ok(())
 }
 
+/// Removes a private tree in postorder. Rejects roots and parent traversal.
+/// Changes are not rolled back on failure. Do not race directory replacement.
 pub fn remove_dir_all<P: AsRef<Path>>(path: P) -> Result<()> {
     let path = path.as_ref();
 
-    if path.file_name().is_none() {
+    if path.file_name_os().is_none()
+        || path
+            .components()
+            .any(|c| matches!(c, crate::path::Component::ParentDir))
+    {
         return Err(crate::io::ErrorKind::InvalidInput.into());
     }
 
-    for entry in super::read_dir(path)? {
-        let entry = entry?;
-        let metadata = entry.metadata()?;
-
-        if metadata.is_dir() {
-            remove_dir_all(entry.path())?;
+    // Keep CE search records on the heap instead of growing the thread
+    // stack by at least one WIN32_FIND_DATAW per level.
+    let mut stack = alloc::vec![(path.to_path_buf(), super::read_dir(path)?)];
+    while let Some((_, entries)) = stack.last_mut() {
+        if let Some(entry) = entries.next() {
+            let entry = entry?;
+            let child = entry.path();
+            if entry.file_type()?.is_dir() {
+                let children = super::read_dir(&child)?;
+                stack.push((child, children));
+            } else {
+                remove_file(child)?;
+            }
         } else {
-            remove_file(entry.path())?;
+            let (dir, entries) = stack.pop().unwrap();
+            drop(entries);
+            remove_dir(dir)?;
         }
     }
+    Ok(())
+}
 
-    remove_dir(path)
+#[derive(Default, Debug)]
+pub struct DirBuilder {
+    recursive: bool,
+}
+impl DirBuilder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn recursive(&mut self, recursive: bool) -> &mut Self {
+        self.recursive = recursive;
+        self
+    }
+    pub fn create<P: AsRef<Path>>(&self, path: P) -> Result<()> {
+        if self.recursive {
+            create_dir_all(path)
+        } else {
+            create_dir(path)
+        }
+    }
+}
+pub fn exists<P: AsRef<Path>>(path: P) -> Result<bool> {
+    path.as_ref().try_exists()
 }

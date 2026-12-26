@@ -27,13 +27,30 @@ impl SystemTime {
 
             let filetime = filetime.assume_init();
 
-            let ticks = ((filetime.dwHighDateTime as u64) << 32) | filetime.dwLowDateTime as u64;
-
-            Self(Duration::new(
-                ticks / 10_000_000,
-                ((ticks % 10_000_000) * 100) as u32,
-            ))
+            Self::from_filetime(filetime)
         }
+    }
+
+    pub(crate) fn from_filetime(time: wince_sys::types::FILETIME) -> Self {
+        let ticks = ((time.dwHighDateTime as u64) << 32) | time.dwLowDateTime as u64;
+        Self(Duration::new(
+            ticks / 10_000_000,
+            ((ticks % 10_000_000) * 100) as u32,
+        ))
+    }
+
+    pub(crate) fn to_filetime(self) -> crate::io::Result<wince_sys::types::FILETIME> {
+        let ticks = self
+            .0
+            .as_secs()
+            .checked_mul(10_000_000)
+            .and_then(|n| n.checked_add((self.0.subsec_nanos() / 100) as u64))
+            .filter(|&n| n != u64::MAX && n != 0)
+            .ok_or(crate::io::ErrorKind::InvalidInput)?;
+        Ok(wince_sys::types::FILETIME {
+            dwLowDateTime: ticks as u32,
+            dwHighDateTime: (ticks >> 32) as u32,
+        })
     }
 
     pub fn duration_since(&self, earlier: Self) -> Result<Duration, SystemTimeError> {

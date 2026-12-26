@@ -1,6 +1,6 @@
+use crate::ffi::OsString;
 use crate::ffi::WideCStr;
 use crate::path::{Path, PathBuf};
-use alloc::string::String;
 use core::mem::MaybeUninit;
 
 use wince_sys::coredll::*;
@@ -12,12 +12,16 @@ use crate::io::{Error, ErrorKind, Result};
 
 pub struct DirEntry {
     parent: PathBuf,
-    name: String,
+    name: OsString,
     metadata: Metadata,
 }
 
 impl DirEntry {
-    pub fn file_name(&self) -> String {
+    pub fn file_type(&self) -> Result<super::FileType> {
+        Ok(self.metadata.file_type())
+    }
+    /// Lossless native name. Use into_string for checked UTF-8 conversion.
+    pub fn file_name(&self) -> OsString {
         self.name.clone()
     }
 
@@ -74,13 +78,16 @@ impl Iterator for ReadDir {
                 return Some(Err(ErrorKind::InvalidData.into()));
             };
 
-            let name = match wide.to_string() {
-                Ok(name) => name,
-                Err(_) => {
-                    return Some(Err(ErrorKind::InvalidData.into()));
-                }
-            };
-
+            // A directory record must never replace or escape the parent.
+            if wide.is_empty()
+                || wide
+                    .as_slice()
+                    .iter()
+                    .any(|&u| matches!(u, 47 | 92 | 42 | 63))
+            {
+                return Some(Err(ErrorKind::InvalidData.into()));
+            }
+            let name = OsString::from_wide(wide.as_slice());
             if name == "." || name == ".." {
                 continue;
             }
@@ -125,8 +132,7 @@ pub fn read_dir<P: AsRef<Path>>(path: P) -> Result<ReadDir> {
         return Err(ErrorKind::InvalidInput.into());
     }
 
-    let pattern = path.join("*");
-    let pattern = wide_path(pattern.as_path())?;
+    let pattern = super::path::search_pattern(path)?;
     let mut data = MaybeUninit::<WIN32_FIND_DATAW>::zeroed();
 
     // SAFETY: pattern is NUL-terminated, and data has space for one writable

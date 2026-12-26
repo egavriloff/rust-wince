@@ -58,6 +58,11 @@ mod time;
 #[path = "../../../examples/ffi/src/checks.rs"]
 mod wide;
 
+#[path = "expansion.rs"]
+mod expansion;
+#[path = "file_cases.rs"]
+mod file_cases;
+
 pub struct Case {
     pub id: &'static str,
     pub ms: u32,
@@ -197,6 +202,25 @@ pub static CASES: &[Case] = &[
             ErrorKind::StorageFull
         )
     ),
+    case!("io.cursor.v1", expansion::cursor()?),
+    case!("io.adapters.v1", expansion::adapters()?),
+    case!("io.streams.v1", expansion::streams()?),
+    case!("io.vectored.v1", expansion::vectored()?),
+    case!("io.line_writer.v1", expansion::line_writer()?),
+    case!("io.recovery.v1", expansion::recovery()?),
+    case!("ffi.os_strings.v1", expansion::os_strings()),
+    case!("path.components.v1", expansion::components()),
+    case!("path.edit.v1", expansion::path_edit()),
+    case!("fs.resize.v1", |dir| file_cases::resize(Path::new(dir))),
+    case!("fs.duplicate.v1", |dir| file_cases::duplicate(Path::new(
+        dir
+    ))),
+    case!("fs.permissions.v1", |dir| file_cases::permissions(
+        Path::new(dir)
+    )),
+    case!("fs.times.v1", |dir| file_cases::times(Path::new(dir))),
+    case!("fs.options.v1", |dir| file_cases::options(Path::new(dir))),
+    case!("fs.literals.v1", |dir| file_cases::literals(Path::new(dir))),
     case!("time.instant.v1", time::instant()?),
     case!("time.system.v1", time::check_system()?),
     case!("thread.join.v1", threads::basic()),

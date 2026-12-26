@@ -8,6 +8,10 @@ pub enum SeekFrom {
 }
 
 pub trait Seek {
+    fn seek_relative(&mut self, offset: i64) -> Result<()> {
+        self.seek(SeekFrom::Current(offset)).map(|_| ())
+    }
+
     fn seek(&mut self, pos: SeekFrom) -> Result<u64>;
 
     fn rewind(&mut self) -> Result<()> {

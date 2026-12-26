@@ -138,6 +138,12 @@ pub fn run(attempt: Attempt<'_>) -> ! {
                     | "io.partial_write.v1"
                     | "io.zero_capacity.v1"
                     | "io.errors.v1"
+                    | "io.cursor.v1"
+                    | "io.adapters.v1"
+                    | "io.streams.v1"
+                    | "io.vectored.v1"
+                    | "io.line_writer.v1"
+                    | "io.recovery.v1"
             ));
     if storage && let Err(code) = native::create_dir(&scratch) {
         infrastructure(Some(code), "exclusive scratch creation");
