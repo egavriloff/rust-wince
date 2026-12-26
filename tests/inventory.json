@@ -1,0 +1,803 @@
+{
+  "schema": 1,
+  "audit": "docs/audit.md#api-inventory",
+  "baseline": "d4e0754",
+  "rust": "1.100.1",
+  "families": [
+    {
+      "family": "Core language and portable utilities",
+      "implementation": "implemented",
+      "scope": "Use core directly for primitives, traits, cells, error, fmt, iterators, slices, strings, futures, tasks and other portable facilities. No std prelude injection.",
+      "tests": [
+        "intrinsics.division.v1",
+        "intrinsics.float.v1",
+        "intrinsics.memory.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Heap and portable collections",
+      "implementation": "implemented",
+      "scope": "Use extern crate alloc for Box, Rc, Vec, String, Cow, VecDeque, BTreeMap/Set, linked list, heap and formatting. Global process heap supplied.",
+      "tests": [
+        "runtime.alloc.v1",
+        "runtime.realloc.v1",
+        "runtime.cross_free.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Hash collections and OS services",
+      "implementation": "missing",
+      "scope": "No std HashMap, HashSet, RandomState or general OS entropy service in the SDK. Core hashing traits remain available.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "ffi::CStr, CString and C types",
+      "implementation": "implemented",
+      "scope": "Available through core::ffi and alloc::ffi for byte strings. CE wide APIs need separate conversions.",
+      "tests": [
+        "ffi.cstr.v1"
+      ],
+      "verification": {
+        "audit": "S",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "ffi::OsStr, OsString, Windows wide extensions",
+      "implementation": "missing",
+      "scope": "No lossless native OS string or standard Windows conversion traits.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "WideCStr, WideCString",
+      "implementation": "ce_extension",
+      "scope": "Implemented CE extensions. Borrow with from_slice_with_nul or from_slice_until_nul. Own via new, from_vec or from_vec_with_nul. Slice, pointer, length, emptiness, strict/lossy strings, ownership conversion, AsRef and Deref supported.",
+      "tests": [
+        "ffi.roundtrip.v1",
+        "ffi.nul.v1",
+        "ffi.surrogate.v1",
+        "ffi.owned.v1",
+        "ffi.until.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "path separators, Path",
+      "implementation": "partially_implemented",
+      "scope": "MAIN_SEPARATOR, string variant, is_separator, new/as_str, root/absolute/relative, file name/stem/extension, parent, join, to_path_buf, Display and lexical comparisons. UTF-8 only. Missing std components, prefixes, ancestors, iter, strip/trim prefix, starts/ends with, is_empty, file_prefix and name/extension builders.",
+      "tests": [
+        "path.parts.v1",
+        "path.lexical.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "PathBuf",
+      "implementation": "partially_implemented",
+      "scope": "new, Default, as_path, push/pop, clear, into_string, conversions from str, String and borrowed Path. Missing reserve/capacity management, set_file_name, set_extension, add_extension and OS-string conversions.",
+      "tests": [
+        "path.push.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Path filesystem queries",
+      "implementation": "partially_implemented",
+      "scope": "exists, try_exists, is_file, is_dir, metadata. Boolean helpers hide errors. Missing Path::read_dir, canonicalization, link operations and free path::absolute.",
+      "tests": [
+        "fs.metadata.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Desktop drive letters, UNC prefixes, lossless path round trips",
+      "implementation": "platform-limited",
+      "scope": "Leading slash or backslash denotes root in this model. No desktop namespace parser. Establish accepted CE spellings per volume.",
+      "tests": [
+        "path.lexical.v1"
+      ],
+      "verification": {
+        "audit": "S",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "io::Result, Error, ErrorKind",
+      "implementation": "partially_implemented",
+      "scope": "Copyable kind plus optional raw i32, last_os_error, from_raw_os_error, raw_os_error, kind, From kind, Display and Error. Twelve kinds. Missing custom payloads, new/other, reference access, downcast, timeout and detailed directory/network kinds.",
+      "tests": [
+        "io.errors.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Read",
+      "implementation": "partially_implemented",
+      "scope": "read, read_exact, read_to_end, read_to_string. Missing read_vectored, by_ref, bytes, chain, take and common forwarding implementations.",
+      "tests": [
+        "io.until.v1",
+        "io.string.v1",
+        "io.partial_read.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Write",
+      "implementation": "partially_implemented",
+      "scope": "write, write_all, flush. Missing write_fmt, by_ref, write_vectored and std-style adapters for Vec, slices and references.",
+      "tests": [
+        "io.write.v1",
+        "io.partial_write.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Seek and SeekFrom",
+      "implementation": "partially_implemented",
+      "scope": "Start, End, Current, seek, rewind and stream_position. Missing seek_relative.",
+      "tests": [
+        "io.seek_read.v1",
+        "io.seek_write.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "BufRead, Lines",
+      "implementation": "partially_implemented",
+      "scope": "fill_buf, consume, read_until, read_line and lines with CRLF handling. Missing split and skip_until.",
+      "tests": [
+        "io.read_line.v1",
+        "io.until.v1",
+        "io.lines.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "BufReader",
+      "implementation": "implemented",
+      "scope": "Basic new/with_capacity, inner getters, into_inner, buffer, capacity, Read, BufRead and Seek with position adjustment. Bounds and trait gaps above apply.",
+      "tests": [
+        "io.read_line.v1",
+        "io.seek_read.v1",
+        "io.zero_capacity.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "BufWriter",
+      "implementation": "partially_implemented",
+      "scope": "Construction, capacity, buffer, getters, Write, Seek and best-effort drop. Missing into_inner, into_parts and recoverable extraction errors.",
+      "tests": [
+        "io.write.v1",
+        "io.seek_write.v1",
+        "io.partial_write.v1",
+        "io.zero_capacity.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "io::copy",
+      "implementation": "implemented",
+      "scope": "Buffered transfer returning u64, without implicit final flush.",
+      "tests": [
+        "io.copy.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Other I/O conveniences",
+      "implementation": "missing",
+      "scope": "io::read_to_string free function, Cursor, LineWriter, empty, repeat, sink, IoSlice, IoSliceMut and I/O prelude.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "Standard streams and pipes",
+      "implementation": "platform-limited",
+      "scope": "No stdin/out/err, locks, terminal detection, print macros backed by stdio or anonymous pipe API. Investigate image facilities before promising inheritance or redirection.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "fs::read/read_to_string/write",
+      "implementation": "implemented",
+      "scope": "Whole-file helpers, strict UTF-8 and create/truncate semantics. No durability guarantee.",
+      "tests": [
+        "fs.metadata.v1",
+        "fs.rename.v1",
+        "fs.copy.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "File",
+      "implementation": "partially_implemented",
+      "scope": "open/create/options/sync_all, Read, Write, Seek and Drop. Missing File::create_new shorthand, sync_data, set_len, handle metadata, try_clone, permissions and time setters. File locking needs CE review.",
+      "tests": [
+        "fs.exclusive.v1",
+        "io.seek_read.v1",
+        "io.seek_write.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "OpenOptions",
+      "implementation": "partially_implemented",
+      "scope": "new, default, read, write, append, truncate, create, create_new and open. Append placement races. Share mode fixed.",
+      "tests": [
+        "fs.exclusive.v1",
+        "fs.append.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Metadata, metadata",
+      "implementation": "partially_implemented",
+      "scope": "len/is_empty/is_dir/is_file/is_readonly. No FileType, Permissions, created/accessed/modified or timestamp setters. Any non-directory is classified as a file.",
+      "tests": [
+        "fs.metadata.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "read_dir, ReadDir, DirEntry",
+      "implementation": "partially_implemented",
+      "scope": "Fallible iterator, path, UTF-8 file name, cached metadata. Missing file_type. No raw-name fallback.",
+      "tests": [
+        "fs.enumerate.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Directory and file mutation",
+      "implementation": "implemented",
+      "scope": "create_dir, create_dir_all, remove_dir, remove_dir_all, remove_file for the basic CE cases. Recursive operations can partially complete.",
+      "tests": [
+        "fs.metadata.v1",
+        "fs.nested.v1",
+        "fs.exclusive.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "copy and rename",
+      "implementation": "platform-limited",
+      "scope": "Both implemented. Overwriting copy uses native flag and re-stat. Rename replacement and volume behavior require target checks.",
+      "tests": [
+        "fs.rename.v1",
+        "fs.copy.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Other filesystem operations",
+      "implementation": "missing",
+      "scope": "Free fs::exists, DirBuilder, FileTimes, set_times, set_permissions and canonicalization.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "Links, full permissions, file locking",
+      "implementation": "platform-limited",
+      "scope": "No hard link, read_link, symlink_metadata, no-follow policy or lock/unlock API. Check filesystem support individually. Read-only attribute is a narrower facility.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "time::Duration",
+      "implementation": "implemented",
+      "scope": "Direct core re-export.",
+      "tests": [
+        "time.instant.v1",
+        "time.system.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Instant",
+      "implementation": "implemented",
+      "scope": "now/elapsed, duration_since, checked and saturating duration differences, checked add/subtract and arithmetic operators. QPC failure panics.",
+      "tests": [
+        "time.instant.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "SystemTime, UNIX_EPOCH, SystemTimeError",
+      "implementation": "implemented",
+      "scope": "Module and associated epoch, now, elapsed, fallible differences, checked arithmetic, operators and error duration. Native range and clock precision differ.",
+      "tests": [
+        "time.system.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "thread::sleep/yield_now",
+      "implementation": "implemented",
+      "scope": "Millisecond native waits and yield.",
+      "tests": [
+        "time.instant.v1",
+        "thread.detach.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "spawn, JoinHandle",
+      "implementation": "partially_implemented",
+      "scope": "Send + static work and result, try_spawn extension, spawn, join, detach on drop. Join returns io::Result<T>. Missing is_finished, thread accessor and panic transport.",
+      "tests": [
+        "thread.join.v1",
+        "thread.string.v1",
+        "thread.count.v1",
+        "thread.detach.v1",
+        "thread.stress.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Other thread APIs",
+      "implementation": "missing",
+      "scope": "Builder, name, stack size, current Thread and ThreadId, scope, scoped handles, park/unpark, available parallelism and thread-local storage support.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "sync::atomic",
+      "implementation": "platform-limited",
+      "scope": "Use core::sync::atomic directly. No wince atomic re-export. Available widths and A1 caveat above.",
+      "tests": [
+        "atomic.rmw.v1",
+        "atomic.mismatch.v1",
+        "atomic.lanes.v1",
+        "atomic.seq_cst.v1",
+        "atomic.acquire.v1",
+        "atomic.failed_cas.v1",
+        "thread.count.v1",
+        "thread.stress.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "sync::Arc/Weak",
+      "implementation": "implemented",
+      "scope": "Direct alloc re-exports. Correctness still depends on A1.",
+      "tests": [
+        "arc.weak.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Mutex, MutexGuard",
+      "implementation": "partially_implemented",
+      "scope": "new/lock/try_lock/get_mut and RAII guard. Uses I/O errors, no const construction, into_inner or poisoning. Recursion returns WouldBlock.",
+      "tests": [
+        "mutex.recursive.v1",
+        "mutex.contention.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Condvar, WaitTimeoutResult",
+      "implementation": "partially_implemented",
+      "scope": "new, Default, wait, wait_while, wait_timeout, wait_timeout_while, notify_one/all and timed_out. Notify is fallible. Wait returns I/O errors. No const constructor.",
+      "tests": [
+        "condvar.one.v1",
+        "condvar.all.v1",
+        "condvar.timeout.v1",
+        "condvar.predicate.v1",
+        "condvar.notify.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "RwLock and guards",
+      "implementation": "partially_implemented",
+      "scope": "new/read/write/try_read/try_write/get_mut. Writer preference, no const constructor, into_inner, poisoning or RwLockWriteGuard::downgrade.",
+      "tests": [
+        "rwlock.guards.v1",
+        "rwlock.concurrent.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Once",
+      "implementation": "partially_implemented",
+      "scope": "Const new, Default, call_once and is_completed. No wait/wait_force/call_once_force/is_poisoned or OnceState.",
+      "tests": [
+        "once.concurrent.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "OnceLock",
+      "implementation": "partially_implemented",
+      "scope": "Const new, Default, get/get_mut/get_or_init/set/take/into_inner and Drop. Missing wait and std trait conveniences such as Clone for cloneable values.",
+      "tests": [
+        "once_lock.publish.v1",
+        "once_lock.take.v1",
+        "once_lock.drop.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Barrier, BarrierWaitResult, LazyLock",
+      "implementation": "missing",
+      "scope": "No counterparts.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "mpsc",
+      "implementation": "implemented",
+      "scope": "Core stable channel operations. channel/sync_channel, cloneable senders, send, bounded try_send, recv, try_recv, recv_timeout, iter, try_iter, owned and borrowed iteration, send/receive error families. Includes capacity zero. Native resource failures can panic.",
+      "tests": [
+        "mpsc.timeout.v1",
+        "mpsc.deadline.v1",
+        "mpsc.fifo.v1",
+        "mpsc.disconnect.v1",
+        "mpsc.delayed.v1",
+        "mpsc.concurrent.v1",
+        "bounded.full.v1",
+        "bounded.disconnect.v1",
+        "bounded.blocking.v1",
+        "bounded.blocked_drop.v1",
+        "bounded.concurrent.v1",
+        "rendezvous.handoff.v1",
+        "rendezvous.disconnect.v1",
+        "rendezvous.timeout.v1",
+        "rendezvous.try_send.v1",
+        "rendezvous.concurrent.v1",
+        "rendezvous.race.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "mpsc::Receiver::recv_deadline",
+      "implementation": "ce_extension",
+      "scope": "SDK extension implemented via a relative timeout. Pinned std marks this API unstable. Recomputing start after conversion can extend a deadline.",
+      "tests": [
+        "mpsc.deadline.v1"
+      ],
+      "verification": {
+        "audit": "S",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Poison recovery and unwind payloads",
+      "implementation": "unsupported",
+      "scope": "No LockResult/PoisonError recovery, catch_unwind or worker panic propagation in the current runtime.",
+      "tests": [],
+      "verification": {
+        "audit": "S",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "env::current_exe/temp_dir",
+      "implementation": "partially_implemented",
+      "scope": "Both return io::Result<PathBuf>. Std temp_dir returns a PathBuf directly. Fixed length, strict UTF-16 decoding.",
+      "tests": [
+        "env.paths.v1"
+      ],
+      "verification": {
+        "audit": "B",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "env::args",
+      "implementation": "partially_implemented",
+      "scope": "Fallible eagerly allocated vector iterator, synthetic argv[0], plus raw_command_line extension. No args_os or std Args types.",
+      "tests": [
+        "env.parser.v1",
+        "env.args.v1",
+        "process.spawn.v1"
+      ],
+      "verification": {
+        "audit": "B H",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Other environment APIs",
+      "implementation": "platform-limited",
+      "scope": "No current_dir/set_current_dir, variables, home directory, join_paths/split_paths or CE platform constants. Establish OS semantics before emulating desktop behavior.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "process::Command",
+      "implementation": "partially_implemented",
+      "scope": "new/arg/args/spawn/status with path and UTF-8 arguments. No get_program/get_args, environment, working directory, stdio configuration or output.",
+      "tests": [
+        "process.invalid.v1",
+        "process.spawn.v1"
+      ],
+      "verification": {
+        "audit": "B H A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Child, ExitStatus",
+      "implementation": "partially_implemented",
+      "scope": "id, wait, try_wait, kill, finite wait_timeout extension, success, code. No stdio or wait_with_output.",
+      "tests": [
+        "process.spawn.v1",
+        "process.kill.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Process lifecycle",
+      "implementation": "partially_implemented",
+      "scope": "process::exit and noninteractive runtime panic termination. No free process ID, abort, ExitCode or Termination.",
+      "tests": [
+        "runner.panic.v1",
+        "runner.worker.v1",
+        "runner.nonzero.v1"
+      ],
+      "verification": {
+        "audit": "—",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    },
+    {
+      "family": "Output, Stdio and pipe-backed child streams",
+      "implementation": "platform-limited",
+      "scope": "No capture. Requires an OS transport and explicit inheritance rules. Prefer files for the initial runner.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "net",
+      "implementation": "missing",
+      "scope": "No socket layer, DNS, ToSocketAddrs, TcpListener, TcpStream, UdpSocket or incoming iterator. Portable address parsing and address types exist in core::net. Verify Winsock availability separately.",
+      "tests": [],
+      "verification": {
+        "audit": "—",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "os::windows handle and platform extensions",
+      "implementation": "missing",
+      "scope": "Raw aliases in wince-sys, no BorrowedHandle, OwnedHandle, raw conversions or extension traits with CE ownership contracts.",
+      "tests": [],
+      "verification": {
+        "audit": "S",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "std runtime, unwind, backtrace and libtest",
+      "implementation": "unsupported",
+      "scope": "No full std link, normal std startup, panic hooks and recovery, stack unwinding, backtrace capture or CE Rust test harness.",
+      "tests": [],
+      "verification": {
+        "audit": "S",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "Other target extensions and unstable APIs",
+      "implementation": "not_applicable",
+      "scope": "Unix descriptors, desktop-only namespaces, compiler internals, unstable std random, deadline, stream_len and experimental sync APIs are outside this baseline. Linux cfg does not make them CE functionality.",
+      "tests": [],
+      "verification": {
+        "audit": "S",
+        "cerf": "uncovered",
+        "ipaq": "uncovered"
+      }
+    },
+    {
+      "family": "#[wince::main], message_box and text_dialog",
+      "implementation": "ce_extension",
+      "scope": "Implemented CE-specific entry and dialogs. No std equivalent. No general application, resources, controls or layout framework yet. Manual UI checklist only for dialogs.",
+      "tests": [
+        "runner.success.v1"
+      ],
+      "verification": {
+        "audit": "B A",
+        "cerf": "pending",
+        "ipaq": "pending"
+      }
+    }
+  ]
+}

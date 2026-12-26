@@ -1,0 +1,18 @@
+[package]
+name = "wince-test"
+version = "0.1.0"
+edition = "2024"
+publish = false
+autobins = false
+
+[lib]
+path = "src/main.rs"
+crate-type = ["staticlib"]
+bench = false
+
+[dependencies]
+wince-sys = { path = "../../crates/wince-sys" }
+
+[target.'cfg(target_arch = "arm")'.dependencies]
+wince = { path = "../../crates/wince" }
+wince-runtime = { path = "../../crates/wince-runtime" }

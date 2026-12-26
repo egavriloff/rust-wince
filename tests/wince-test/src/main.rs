@@ -1,0 +1,120 @@
+#![cfg_attr(not(test), no_std)]
+#![cfg_attr(not(test), no_main)]
+
+extern crate alloc;
+
+#[cfg(test)]
+extern crate self as wince;
+
+mod protocol;
+
+#[cfg(not(test))]
+mod cases;
+#[cfg(not(test))]
+mod child;
+#[cfg(test)]
+mod host;
+#[cfg(not(test))]
+mod native;
+#[cfg(test)]
+use host::{cases, child, native};
+mod supervisor;
+
+#[cfg(not(test))]
+#[wince::main]
+fn main() {
+    let Some(command) = native::command() else {
+        wince_runtime::exit(protocol::REJECTED)
+    };
+    let command = command.trim();
+    if let Some(attempt) = protocol::Attempt::parse(command) {
+        child::run(attempt)
+    }
+    if command.starts_with("\"--probe\"") {
+        cases::probe();
+        return;
+    }
+    // Unknown/malformed child commands must never recursively start a run.
+    if !command.is_empty()
+        && !command.starts_with("--module ")
+        && !command.starts_with("--timeout-ms ")
+    {
+        wince_runtime::exit(protocol::REJECTED)
+    }
+    let _guard = match native::supervisor_guard() {
+        Ok(guard) => guard,
+        Err(wince_sys::coredll::ERROR_ALREADY_EXISTS) => wince_runtime::exit(protocol::REJECTED),
+        Err(code) => {
+            wince::message_box(&alloc::format!("Supervisor guard failed (error {code})"));
+            wince_runtime::exit(protocol::IO_ERROR)
+        }
+    };
+    let (text, ok) = supervisor::start(command).unwrap_or_else(|e| (e, false));
+    wince::message_box(&text);
+    if !ok {
+        wince_runtime::exit(1)
+    }
+}
+
+// Portable cases run unchanged against SDK sources with the host allocator.
+// Linking the target runtime here would replace the host panic handler.
+#[cfg(test)]
+#[path = "../../../examples/env/src/checks.rs"]
+mod args;
+#[cfg(test)]
+#[path = "../../../examples/io/src/edge_cases.rs"]
+mod edge;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/ffi/mod.rs"]
+pub mod ffi;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/io/mod.rs"]
+pub mod io;
+#[cfg(test)]
+#[path = "../../../examples/ffi/src/checks.rs"]
+mod wide;
+#[cfg(test)]
+fn check(value: bool) -> io::Result<()> {
+    assert!(value);
+    Ok(())
+}
+
+#[cfg(test)]
+mod portable {
+    use super::*;
+    #[test]
+    fn partial_read() {
+        edge::test_read().unwrap()
+    }
+    #[test]
+    fn partial_write() {
+        edge::test_write().unwrap()
+    }
+    #[test]
+    fn zero_capacity() {
+        edge::test_zero_capacity().unwrap()
+    }
+    #[test]
+    fn wide_roundtrip() {
+        wide::basic();
+        wide::owned()
+    }
+    #[test]
+    fn wide_rejection() {
+        wide::nul();
+        wide::surrogate();
+        wide::until()
+    }
+    #[test]
+    fn arguments() {
+        args::test_parser()
+    }
+    #[test]
+    fn errors() {
+        assert_eq!(
+            io::Error::from_raw_os_error(112).kind(),
+            io::ErrorKind::StorageFull
+        );
+        assert_eq!(io::Error::from_raw_os_error(999).raw_os_error(), Some(999));
+    }
+}

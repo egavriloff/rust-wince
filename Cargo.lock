@@ -114,3 +114,12 @@ dependencies = [
 [[package]]
 name = "wince-sys"
 version = "0.1.0"
+
+[[package]]
+name = "wince-test"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-runtime",
+ "wince-sys",
+]

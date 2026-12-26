@@ -42,3 +42,22 @@ unsafe extern "system" {
 pub const fn GetCurrentProcess() -> HANDLE {
     (64 + 2) as HANDLE
 }
+
+/// Only the first DWORD of ExceptionRecord is read by the test reporter.
+#[repr(C)]
+pub struct EXCEPTION_POINTERS {
+    pub ExceptionRecord: *const DWORD,
+    pub ContextRecord: LPVOID,
+}
+
+pub type ExceptionFilter = Option<unsafe extern "system" fn(*const EXCEPTION_POINTERS) -> i32>;
+pub type SetUnhandledExceptionFilter =
+    unsafe extern "system" fn(ExceptionFilter) -> ExceptionFilter;
+
+#[cfg(target_pointer_width = "32")]
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<EXCEPTION_POINTERS>() == 8 && align_of::<EXCEPTION_POINTERS>() == 4);
+    assert!(offset_of!(EXCEPTION_POINTERS, ExceptionRecord) == 0);
+    assert!(offset_of!(EXCEPTION_POINTERS, ContextRecord) == 4);
+};

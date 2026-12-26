@@ -18,6 +18,10 @@ CERF_INSTALL_DIR := $(EMULATOR_INSTALL_DIR)/cerf
 
 help:
 	@echo "SDK:"
+	@echo "  make wince-test       - Build native compatibility runner"
+	@echo "  make check-ce         - Build runner and all examples, inspect PEs"
+	@echo "  make test-host        - Run formatting, Rust and report checks"
+	@echo "  make report REPORT=... [BASELINE=...] - Analyze exported JSONL"
 	@echo "  make build            - Build SDK image"
 	@echo "  make rebuild          - Rebuild SDK without cache"
 	@echo "  make shell            - Enter development container"
@@ -85,3 +89,21 @@ emulator-clean:
 
 emulator:
 	open "$(CERF_INSTALL_DIR)/CERF.app"
+
+# Compatibility checks use a fresh SDK instance and isolated build tree.
+.PHONY: wince-test test-host check-ce report
+REPORT ?= test-results.jsonl
+PROFILE ?= unspecified
+
+wince-test check-ce test-host:
+	@mkdir -p target/wince
+	docker run --rm --network none \
+	    -v "$(CURDIR):/source:ro" -v "$(CURDIR)/target/wince:/out" \
+	    -e WINCE_REVISION="$$(git rev-parse HEAD)$$(test -z "$$(git status --porcelain)" || echo -dirty)" \
+	    -e WINCE_IMAGE="$$(docker image inspect --format '{{.Id}}' $(IMAGE))" \
+	    -e WINCE_DEFAULT_ARGS="$(strip $(if $(MODULE),--module $(MODULE)) $(if $(TIMEOUT_MS),--timeout-ms $(TIMEOUT_MS)))" \
+	    -e WINCE_PROFILE="$(PROFILE)" $(IMAGE) bash /source/tests/sdk.sh $@
+	@if [ "$@" = test-host ]; then WINCE_SAMPLE=target/wince/host-fixture.jsonl python3 -B -m unittest discover -s tests -p 'test_*.py'; fi
+
+report:
+	python3 -B tests/report.py "$(REPORT)" $(if $(BASELINE),--baseline "$(BASELINE)")
