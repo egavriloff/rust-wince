@@ -155,6 +155,10 @@ pub static CASES: &[Case] = &[
     case!("fs.copy.v1", |dir| copy(Path::new(dir))),
     case!("fs.enumerate.v1", |dir| enumerate(Path::new(dir))),
     case!("fs.nested.v1", |dir| nested(Path::new(dir))),
+    case!("fs.empty_tree.v1", |dir| empty_tree(Path::new(dir))),
+    case!("fs.enumerate_errors.v1", |dir| enumerate_errors(Path::new(
+        dir
+    ))),
     case!("fs.exclusive.v1", |dir| exclusive(Path::new(dir))),
     case!("fs.append.v1", |dir| append(Path::new(dir))),
     case!("io.read_line.v1", |dir| buffered::read_line(&format!(
@@ -480,6 +484,43 @@ fn nested(dir: &Path) -> Result<()> {
         fs::metadata(root).err().unwrap().kind(),
         ErrorKind::NotFound
     );
+    Ok(())
+}
+fn empty_tree(dir: &Path) -> Result<()> {
+    let empty = dir.join("empty");
+    fs::create_dir(&empty)?;
+    let mut entries = fs::read_dir(&empty)?;
+    assert!(entries.next().is_none());
+    assert!(entries.next().is_none());
+    drop(entries);
+    fs::remove_dir_all(&empty)?;
+    assert!(!empty.try_exists()?);
+
+    let tree = dir.join("tree");
+    let branch = tree.join("branch");
+    fs::create_dir_all(branch.join("leaf"))?;
+    fs::create_dir(tree.join("sibling"))?;
+    fs::write(branch.join("file"), "contents")?;
+    fs::remove_dir_all(&tree)?;
+    assert!(!tree.try_exists()?);
+    Ok(())
+}
+fn enumerate_errors(dir: &Path) -> Result<()> {
+    assert!(matches!(
+        fs::read_dir(dir.join("missing")),
+        Err(e) if e.kind() == ErrorKind::NotFound
+    ));
+    let file = dir.join("file");
+    fs::write(&file, "contents")?;
+    assert!(matches!(
+        fs::read_dir(&file),
+        Err(e) if e.kind() == ErrorKind::InvalidInput
+    ));
+    assert!(matches!(
+        fs::remove_dir_all(&file),
+        Err(e) if e.kind() == ErrorKind::InvalidInput
+    ));
+    assert_eq!(fs::read(&file)?, b"contents");
     Ok(())
 }
 fn exclusive(dir: &Path) -> Result<()> {

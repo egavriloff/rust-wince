@@ -338,7 +338,9 @@
       "implementation": "partially_implemented",
       "scope": "Fallible iterator, path, UTF-8 file name, cached metadata. Missing file_type. No raw-name fallback.",
       "tests": [
-        "fs.enumerate.v1"
+        "fs.enumerate.v1",
+        "fs.empty_tree.v1",
+        "fs.enumerate_errors.v1"
       ],
       "verification": {
         "audit": "B",
@@ -353,6 +355,8 @@
       "tests": [
         "fs.metadata.v1",
         "fs.nested.v1",
+        "fs.empty_tree.v1",
+        "fs.enumerate_errors.v1",
         "fs.exclusive.v1"
       ],
       "verification": {

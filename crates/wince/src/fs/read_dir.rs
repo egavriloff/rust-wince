@@ -51,6 +51,8 @@ impl Iterator for ReadDir {
             } else {
                 let mut data = MaybeUninit::<WIN32_FIND_DATAW>::zeroed();
 
+                // SAFETY: An unfinished iterator owns a live search handle, and
+                // data has space for one writable WIN32_FIND_DATAW.
                 let result = unsafe { FindNextFileW(self.handle, data.as_mut_ptr()) };
 
                 if result == FALSE {
@@ -64,6 +66,7 @@ impl Iterator for ReadDir {
                     return Some(Err(error));
                 }
 
+                // SAFETY: The record was zeroed and FindNextFileW succeeded.
                 unsafe { data.assume_init() }
             };
 
@@ -94,6 +97,7 @@ impl Iterator for ReadDir {
 impl Drop for ReadDir {
     fn drop(&mut self) {
         if self.handle != INVALID_HANDLE_VALUE {
+            // SAFETY: This iterator owns the handle returned by FindFirstFileW.
             unsafe {
                 FindClose(self.handle);
             }
@@ -101,10 +105,16 @@ impl Drop for ReadDir {
     }
 }
 
+/// Returns an iterator over a directory's entries, excluding `.` and `..`.
+///
+/// The path must identify a directory. An initial wildcard search with no
+/// matches on Windows CE produces an empty iterator. Other search failures
+/// are returned as errors, either here or when advancing the iterator.
 pub fn read_dir<P: AsRef<Path>>(path: P) -> Result<ReadDir> {
     let path = path.as_ref();
     let wide = wide_path(path)?;
 
+    // SAFETY: wide is NUL-terminated and lives through the call.
     let attributes = unsafe { GetFileAttributesW(wide.as_ptr()) };
 
     if attributes == INVALID_FILE_ATTRIBUTES {
@@ -119,12 +129,19 @@ pub fn read_dir<P: AsRef<Path>>(path: P) -> Result<ReadDir> {
     let pattern = wide_path(pattern.as_path())?;
     let mut data = MaybeUninit::<WIN32_FIND_DATAW>::zeroed();
 
+    // SAFETY: pattern is NUL-terminated, and data has space for one writable
+    // WIN32_FIND_DATAW.
     let handle = unsafe { FindFirstFileW(pattern.as_ptr(), data.as_mut_ptr()) };
 
     if handle == INVALID_HANDLE_VALUE {
         let error = Error::last_os_error();
 
-        if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32) {
+        // The parent passed the directory attribute check. On CE, a wildcard
+        // search in an empty directory can return either no-match code here.
+        if matches!(
+            error.raw_os_error().map(|code| code as DWORD),
+            Some(ERROR_FILE_NOT_FOUND | ERROR_NO_MORE_FILES)
+        ) {
             return Ok(ReadDir {
                 handle,
                 parent: path.to_path_buf(),
@@ -139,6 +156,7 @@ pub fn read_dir<P: AsRef<Path>>(path: P) -> Result<ReadDir> {
     Ok(ReadDir {
         handle,
         parent: path.to_path_buf(),
+        // SAFETY: The record was zeroed and FindFirstFileW returned a handle.
         first: Some(unsafe { data.assume_init() }),
         finished: false,
     })
