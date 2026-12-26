@@ -95,6 +95,21 @@ are recorded in [Verified native runs](compatibility.md#verified-native-runs).
 | R1, PROC1, T1 | Panic and worker panic, explicit exit and result disagreement matched their fixture expectations. The deliberate hang was terminated and reaped. SDK self-spawn, bounded wait and kill cases passed. | Exception callback delivery, failure under handle pressure, and timing across suspend remain open. |
 | F1–F3 | Both runs exported complete incremental journals. Enumeration, nested removal, scratch cleanup and the new empty-tree and invalid-input regressions passed on the tested volumes. | Concurrent append, storage exhaustion, power-loss durability, and broader filesystem and path semantics remain open. |
 
+### Stage 3.1 follow-up
+
+CERF `040606d4` (CE 5.2.1235) and the physical iPAQ `000c0096`
+(CE 5.2.1711) each recorded 102 SDK passes and 14 matching supervisor
+fixtures with confirmed cleanup for every outcome. The expanded I/O, CE
+filesystem, OS string and path cases passed on both reference profiles.
+The earlier CERF filesystem failures all passed in the corrected CERF run.
+Build identity, journal hashes and the historical failures are in the
+[compatibility guide](compatibility.md#stage-31-verified-native-runs).
+
+| Findings | Stage 3.1 evidence | Remaining limits |
+| --- | --- | --- |
+| A2 | The ARM process entry thunk aligns SP before calling Rust. The native stack-alignment case passed on both profiles. | The original loader stack was unmeasured. The hypothesis for the earlier CERF faults remains inferred. Thread and window callback entry, vendor ABI details and interworking remain open. |
+| F1–F3 | Both runs passed the registered buffered I/O, filesystem, path and OS string cases. Clone tests observed shared position, retained exclusive sharing, survival after dropping the original and a successful reopen after final drop. | Concurrent append, storage exhaustion, power-loss durability, broader filesystem behavior and acceptance of unpaired surrogates as disk names remain outside the tested scenarios. |
+
 ## Build and architecture
 
 ### Source map
@@ -241,6 +256,12 @@ Source paths in this section are relative to [crates/wince/src](../crates/wince/
 
 ## API inventory
 
+**Stage 3.1 update.** The paths, I/O and filesystem rows below reflect the
+expanded SDK. The findings above describe the original audit. Keep their
+evidence separate from the [current build and case coverage](compatibility.md#stage-31-io-files-and-paths).
+The [machine-readable inventory](../tests/inventory.json) retains the original
+audit codes and links the successful Stage 3.1 journals for both profiles.
+
 **Baseline.** Compared the SDK exports, methods and implementations to the stable surfaces in the installed Rust **1.100.1** `rust-src`. Start at `$(rustc --print sysroot)/lib/rustlib/src/rust/library` in the SDK. Review `std/src/{lib,env,fs,path,process,time}.rs`, `std/src/{ffi,io,thread,sync,net,os}` and the re-exports in `core/src` and `alloc/src`. In this pin much I/O code lives under `core/src/io` and `alloc/src/io`. Their direct module exports are unstable even where the `std::io` re-export is stable. Compare stability attributes and actual signatures before scheduling work.
 
 The unit is a public API family, with method groups separated where readiness differs. This covers the application-facing modules and relevant std gaps. It does not enumerate every inherited trait, primitive, deprecated alias or unstable compiler interface. Names below omit the `wince::` or `std::` prefix where clear.
@@ -254,7 +275,7 @@ The unit is a public API family, with method groups separated where readiness di
 | **Unsupported** | Current runtime or build model cannot offer the requested behavior. |
 | **Not applicable** | No std analogue, an unrelated target extension, or outside this stable compatibility baseline. |
 
-**Verification is separate.** S = source review only. B = relevant example built and linked, without evidence for every listed method. H = selected host behavior observed. A = additional assembly, symbol or layout evidence. A dash means no implementation exercised. No row has new CE runtime verification. Historical reports are listed separately below. Presence in a compiled crate does not show that LTO retained a particular method.
+**Verification is separate.** S = source review only. B = relevant example built and linked, without evidence for every listed method. H = selected host behavior observed. A = additional assembly, symbol or layout evidence. A dash means no implementation exercised. These codes describe build and audit evidence. The inventory JSON records native verification for the linked case IDs. Presence in a compiled crate does not show that LTO retained a particular method.
 
 ### Foundation, FFI and paths
 
@@ -264,35 +285,35 @@ The unit is a public API family, with method groups separated where readiness di
 | Heap and portable collections | Implemented | Use `extern crate alloc` for Box, Rc, Vec, String, Cow, VecDeque, BTreeMap/Set, linked list, heap and formatting. Global process heap supplied. | B |
 | Hash collections and OS services | Missing | No std HashMap, HashSet, RandomState or general OS entropy service in the SDK. Core hashing traits remain available. | — |
 | `ffi::CStr`, `CString` and C types | Implemented | Available through `core::ffi` and `alloc::ffi` for byte strings. CE wide APIs need separate conversions. | S |
-| `ffi::OsStr`, `OsString`, Windows wide extensions | Missing | No lossless native OS string or standard Windows conversion traits. | — |
+| `ffi::OsStr`, `OsString`, Windows wide extensions | Partially implemented | Borrowed and owned WTF-8 with inherent from_wide and encode_wide, strict/lossy Unicode views, fallible ownership conversion, growth and capacity controls. Interior NUL accepted until the C boundary. | B H |
 | `WideCStr`, `WideCString` | Not applicable | Implemented CE extensions. Borrow with `from_slice_with_nul` or `from_slice_until_nul`. Own via `new`, `from_vec` or `from_vec_with_nul`. Slice, pointer, length, emptiness, strict/lossy strings, ownership conversion, AsRef and Deref supported. | B |
-| `path` separators, `Path` | Partially implemented | `MAIN_SEPARATOR`, string variant, `is_separator`, `new/as_str`, root/absolute/relative, file name/stem/extension, parent, join, to_path_buf, Display and lexical comparisons. UTF-8 only. Missing std components, prefixes, ancestors, iter, strip/trim prefix, starts/ends with, `is_empty`, `file_prefix` and name/extension builders. | B H |
-| `PathBuf` | Partially implemented | `new`, Default, `as_path`, push/pop, clear, into_string, conversions from str, String and borrowed Path. Missing reserve/capacity management, `set_file_name`, `set_extension`, `add_extension` and OS-string conversions. | B |
-| Path filesystem queries | Partially implemented | `exists`, `try_exists`, `is_file`, `is_dir`, `metadata`. Boolean helpers hide errors. Missing `Path::read_dir`, canonicalization, link operations and free `path::absolute`. | B |
-| Desktop drive letters, UNC prefixes, lossless path round trips | Platform-limited | Leading slash or backslash denotes root in this model. No desktop namespace parser. Establish accepted CE spellings per volume. | S |
+| `path` separators, `Path` | Partially implemented | CE root, two separators, lossless OS strings, components, iter, ancestors, starts/ends with, strip/trim prefix, parent, join, name/stem/prefix/extension and builders. Raw spelling equality and legacy UTF-8 name accessors retained. | B H |
+| `PathBuf` | Partially implemented | Path editing, name and extension replacement/addition, push/pop, reserve/shrink, iteration, collection and OS string conversions. Legacy into_string requires Unicode. | B H |
+| Path filesystem queries | Partially implemented | exists, try_exists, is_file, is_dir, metadata and read_dir. Boolean helpers hide errors. No canonicalization or links. | B |
+| Desktop drive letters, UNC prefixes, lossless path round trips | Platform-limited | Leading slash or backslash denotes one CE root. No desktop namespace parser. Native names round-trip through OS strings. Volume acceptance varies. | B H |
 
 ### I/O and filesystem
 
 | API family | Status | Available behavior and gaps | Evidence |
 | --- | --- | --- | --- |
-| `io::Result`, `Error`, `ErrorKind` | Partially implemented | Copyable kind plus optional raw i32, `last_os_error`, `from_raw_os_error`, `raw_os_error`, `kind`, From kind, Display and Error. Twelve kinds. Missing custom payloads, `new/other`, reference access, downcast, timeout and detailed directory/network kinds. | B H |
-| `Read` | Partially implemented | `read`, `read_exact`, `read_to_end`, `read_to_string`. Missing `read_vectored`, `by_ref`, `bytes`, `chain`, `take` and common forwarding implementations. | B H |
-| `Write` | Partially implemented | `write`, `write_all`, `flush`. Missing `write_fmt`, `by_ref`, `write_vectored` and std-style adapters for Vec, slices and references. | B H |
-| `Seek` and `SeekFrom` | Partially implemented | Start, End, Current, `seek`, `rewind` and `stream_position`. Missing `seek_relative`. | B |
-| `BufRead`, `Lines` | Partially implemented | `fill_buf`, `consume`, `read_until`, `read_line` and `lines` with CRLF handling. Missing `split` and `skip_until`. | B H |
-| `BufReader` | Implemented | Basic `new/with_capacity`, inner getters, `into_inner`, `buffer`, `capacity`, Read, BufRead and Seek with position adjustment. Bounds and trait gaps above apply. | B H |
-| `BufWriter` | Partially implemented | Construction, capacity, buffer, getters, Write, Seek and best-effort drop. Missing `into_inner`, `into_parts` and recoverable extraction errors. | B H |
+| `io::Result`, `Error`, `ErrorKind` | Partially implemented | Copyable kind and optional raw i32, last_os_error, from_raw_os_error, raw_os_error, kind, From kind, Display and Error. Includes Unsupported for unavailable timestamps. No custom payloads. | B H |
+| `Read` | Partially implemented | Scalar and vectored reads, exact, to end/string, bytes, chain, take, by_ref, slices and mutable references. | B H |
+| `Write` | Partially implemented | Scalar and vectored writes, write_all, write_fmt, flush, by_ref, Vec, slices and mutable references. | B H |
+| `Seek` and `SeekFrom` | Implemented | Start, End, Current, seek, seek_relative, rewind and stream_position. | B H |
+| `BufRead`, `Lines` | Implemented | fill_buf, consume, read_until, skip_until, read_line, split and lines with CRLF handling. | B H |
+| `BufReader` | Implemented | Construction, getters, into_inner, buffer, capacity, scalar/vectored reads, BufRead, position adjustment and in-buffer relative seek. | B H |
+| `BufWriter` | Implemented | Construction, buffer, capacity, getters, Write, Seek, best-effort drop, into_inner with IntoInnerError, into_parts and WriterPanicked. | B H |
 | `io::copy` | Implemented | Buffered transfer returning u64, without implicit final flush. | B |
-| Other I/O conveniences | Missing | `io::read_to_string` free function, `Cursor`, `LineWriter`, `empty`, `repeat`, `sink`, `IoSlice`, `IoSliceMut` and I/O prelude. | — |
+| Other I/O conveniences | Implemented | read_to_string, Cursor for growable and fixed buffers, LineWriter, empty, repeat, sink, IoSlice and IoSliceMut with advancement, io::prelude. CE files use scalar fallback. | B H |
 | Standard streams and pipes | Platform-limited | No stdin/out/err, locks, terminal detection, print macros backed by stdio or anonymous pipe API. Investigate image facilities before promising inheritance or redirection. | — |
 | `fs::read/read_to_string/write` | Implemented | Whole-file helpers, strict UTF-8 and create/truncate semantics. No durability guarantee. | B |
-| `File` | Partially implemented | `open/create/options/sync_all`, Read, Write, Seek and Drop. Missing `File::create_new` shorthand, `sync_data`, `set_len`, handle metadata, try_clone, permissions and time setters. File locking needs CE review. | B |
-| `OpenOptions` | Partially implemented | `new`, default, read, write, append, truncate, create, create_new and open. Append placement races. Share mode fixed. | B |
-| `Metadata`, `metadata` | Partially implemented | `len/is_empty/is_dir/is_file/is_readonly`. No `FileType`, `Permissions`, `created/accessed/modified` or timestamp setters. Any non-directory is classified as a file. | B |
-| `read_dir`, `ReadDir`, `DirEntry` | Partially implemented | Fallible iterator, path, UTF-8 file name, cached metadata. Missing `file_type`. No raw-name fallback. | B |
-| Directory and file mutation | Implemented | `create_dir`, `create_dir_all`, `remove_dir`, `remove_dir_all`, `remove_file` for the basic CE cases. Recursive operations can partially complete. | B |
+| `File` | Partially implemented | open/create/create_new/options, sync_all and sync_data, resizing with seek restoration, handle metadata and time setters, try_clone shares ownership of the original CE handle. Owned and shared-reference I/O. No handle permission setter or locking. | B A |
+| `OpenOptions` | Partially implemented | Read/write/append, truncate and creation flags plus CE share_mode. Append uses separate seek and write calls. | B |
+| `Metadata`, `metadata` | Partially implemented | Length, file/directory type, read-only permissions, created/accessed/modified with Unsupported for zero FILETIME. Path, handle and directory records. | B A |
+| `read_dir`, `ReadDir`, `DirEntry` | Partially implemented | Fallible search, lossless OsString names, cached metadata and file_type. Directory patterns are internal only. | B |
+| Directory and file mutation | Implemented | Creation, iterative removal, file removal and recursive directory creation. Reject parent traversal on tree removal. Partial changes possible on errors. | B |
 | `copy` and `rename` | Platform-limited | Both implemented. Overwriting copy uses native flag and re-stat. Rename replacement and volume behavior require target checks. | B |
-| Other filesystem operations | Missing | Free `fs::exists`, `DirBuilder`, `FileTimes`, `set_times`, `set_permissions` and canonicalization. | — |
+| Other filesystem operations | Partially implemented | exists, DirBuilder, FileTimes, set_times for writable files and set_permissions for read-only attributes. No canonicalization. | B A |
 | Links, full permissions, file locking | Platform-limited | No hard link, read_link, symlink_metadata, no-follow policy or lock/unlock API. Check filesystem support individually. Read-only attribute is a narrower facility. | — |
 
 ### Time, concurrency and synchronization

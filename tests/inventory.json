@@ -16,8 +16,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -31,8 +31,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -55,8 +55,8 @@
       ],
       "verification": {
         "audit": "S",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -69,8 +69,8 @@
       ],
       "verification": {
         "audit": "—",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -86,8 +86,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -102,8 +102,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -116,8 +116,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -130,8 +130,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -144,8 +144,8 @@
       ],
       "verification": {
         "audit": "S",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -158,8 +158,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -176,8 +176,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -193,8 +193,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -209,8 +209,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -226,8 +226,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -242,8 +242,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -259,8 +259,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -272,8 +272,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -288,8 +288,8 @@
       ],
       "verification": {
         "audit": "—",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -314,8 +314,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -332,8 +332,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -347,8 +347,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -363,8 +363,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -379,8 +379,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -397,8 +397,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -411,8 +411,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -426,8 +426,8 @@
       ],
       "verification": {
         "audit": "—",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -451,8 +451,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -464,8 +464,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -477,8 +477,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -491,8 +491,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -508,8 +508,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -539,8 +539,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -552,8 +552,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -566,8 +566,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -583,8 +583,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -597,8 +597,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -610,8 +610,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -625,8 +625,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -665,8 +665,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -678,8 +678,8 @@
       ],
       "verification": {
         "audit": "S",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -702,8 +702,8 @@
       ],
       "verification": {
         "audit": "B",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -717,8 +717,8 @@
       ],
       "verification": {
         "audit": "B H",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -742,8 +742,8 @@
       ],
       "verification": {
         "audit": "B H A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -756,8 +756,8 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -771,8 +771,8 @@
       ],
       "verification": {
         "audit": "—",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -840,9 +840,24 @@
       ],
       "verification": {
         "audit": "B A",
-        "cerf": "pending",
-        "ipaq": "pending"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     }
-  ]
+  ],
+  "native_verification": {
+    "build": "95da61e8962cc56b0d5c8c1f9b280cfa4dddda92440a08ef99d3dc0dddfa0492",
+    "scope": "matched means all linked case IDs passed or met their supervisor fixture expectations with confirmed cleanup.",
+    "cerf": {
+      "run": "040606d4",
+      "platform": "CE 5.2.1235 platform 3",
+      "report": "target/wince/bin/wt-040606d4/test-results.jsonl"
+    },
+    "ipaq": {
+      "run": "000c0096",
+      "platform": "CE 5.2.1711 platform 3",
+      "report": "target/wince/bin/wt-000c0096/test-results.jsonl"
+    },
+    "evidence": "docs/compatibility.md#stage-31-verified-native-runs"
+  }
 }

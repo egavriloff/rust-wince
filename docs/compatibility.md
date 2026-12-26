@@ -75,8 +75,9 @@ identity and can reuse stale image builtins. The SDK remains on Rust/Cargo
    families follow the [audit](audit.md#api-inventory). `implementation`
    describes the current scope and `verification.audit` preserves the old
    S/B/H/A evidence codes. Record new CERF and iPAQ evidence independently,
-   including the build, digest, ROM and report reference. A test association
-   does not verify every listed method.
+   including the build, digest, reported OS version and report reference. A
+   `matched` entry covers the family’s linked case IDs and fixture
+   expectations. Other methods and inputs remain outside the recorded evidence.
 2. Register a small operation in [cases.rs](../tests/wince-test/src/cases.rs).
    Use a unique `module.operation.v1` ASCII ID, at most 80 bytes. Preserve
    existing IDs across refactoring and increment the version for incompatible
@@ -319,9 +320,9 @@ and was reaped with exit code 124.
 Both journals identify the corrected ARMv5TE build
 `a97558d4bdff5f581b291a8de768e48b33deb483ad5ac2229bd548e6f53af41f`,
 the source revision and SDK image listed under the first CERF run, and
-Rust 1.100.1. The local PE matches the corrected build manifest's SHA-256
+Rust 1.100.1. The baseline PE matched the corrected build manifest's SHA-256
 `21a955bddbd4566354418517f9358fbcc74bc9b41ef15546e628d5229434e043`.
-Recomputing the build ID from the current source and recorded selections
+Recomputing the build ID from the baseline source and recorded selections
 also matched both journals. The journals carry the build ID. The executable
 digest comes from the host artifact and manifest. Both journals use
 `profile=unspecified`. The device
@@ -337,3 +338,221 @@ full vendor ABI conformance, arbitrary scheduling and resource exhaustion,
 suspend behavior, and power-loss durability still require separate evidence.
 The native suite has no deliberate exception/crash fixture. See the
 [audit follow-up](audit.md#native-verification-follow-up).
+
+## Stage 3.1 I/O, files and paths
+
+The first Stage 3.1 build included **101 SDK cases and 14 supervisor fixtures**.
+All previous IDs are retained. The 100-case reports above describe the earlier
+build only. A complete unfiltered run of that build produces 232 events.
+Use the routine manual procedure above and compare each export against the
+previous journal from the same device. Keep the two original run directories.
+
+| New cases | What they exercise |
+| --- | --- |
+| `io.cursor`, `io.adapters`, `io.streams` | Fixed and growable buffers, seek bounds, empty reads, interrupted bytes, chain and take, delimiter handling, relative seek after buffer bypass |
+| `io.vectored`, `io.line_writer`, `io.recovery` | Slice advancement, scalar fallback, line delivery, formatting errors, partial flush, retry and disassembly |
+| `ffi.os_strings`, `path.components`, `path.edit` | Unpaired surrogates, split pairs, mixed separators, double-ended iteration, prefix boundaries, ancestors and editing |
+| `fs.resize`, `fs.duplicate`, `fs.options` | Exclusive creation, seek restoration on resize and failure, shared position, handle lifetime, sharing flags and append after rewind |
+| `fs.times`, `fs.permissions`, `fs.literals` | Handle and path timestamps, read-only changes, literal path validation, supplementary characters, recursive construction and guarded cleanup |
+
+IDs in this table all end in `.v1`. The first nine checks also run against
+SDK sources on the host. The last six require CE and use the existing private
+scratch directory protocol. Record raw file errors and the volume type. In
+particular, exclusive sharing and timestamp updates can vary by
+driver. The checks propagate errors rather than silently accepting missing
+functionality.
+
+### Application contract
+
+- Import `wince::io::prelude::*` for the four stream traits. Use
+  `Read::by_ref` or `Write::by_ref` on duplex streams. Vectored defaults
+  use the first nonempty buffer, or an empty buffer if all are empty.
+  Slice views have no promised native ABI. Bound `repeat` with `take`.
+  Unbounded direct reads to end or string return `OutOfMemory`.
+- `LineWriter` sends complete LF-terminated lines to the underlying writer.
+  Call `flush` to drain a partial line. Writer `into_inner` drains pending
+  bytes and returns the writer inside `IntoInnerError` on failure.
+  `BufWriter::into_parts` does no I/O. Drop is best effort. CE panics still
+  terminate the process. Panic recovery is exercised only with host unwinding.
+- `OsString::from_wide` and `OsStr::encode_wide` are inherent methods.
+  WTF-8 storage allows borrowed UTF-8 and preserves arbitrary UTF-16 units.
+  Use `to_str` or `into_os_string().into_string()` for checked text.
+  Legacy `Path::as_str` and `PathBuf::into_string` require Unicode and panic
+  otherwise. `file_name`, `file_stem` and `extension` retain their UTF-8
+  signatures. Their `_os` counterparts preserve native names.
+  `DirEntry::file_name` now returns `OsString` in place of `String`. Call
+  `into_string()` for a checked conversion or `to_string_lossy()` for
+  display. `Path::new` accepts `AsRef<OsStr>`. Generic callers that
+  previously bounded inputs only by `AsRef<str>` can pass the resulting
+  `&str`. Program names passed to `Command` remain Unicode.
+- Equality and hashing preserve spelling. Component operations normalize both
+  separators and skip interior dots without resolving parents. A final dot
+  component still has no file name. Pushing an empty path can add a trailing
+  separator to an existing path. There is one CE root and no drive or UNC
+  model. Native paths use backslashes and allow at most 259 UTF-16 units,
+  including any search suffix. NUL, wildcards and empty literals are rejected
+  except that recursive creation of an empty path is a no-op. Root metadata,
+  relative names and trailing separators use native volume behavior.
+  Recursive removal rejects roots and parent traversal. Use a private tree
+  without concurrent replacement. Partial changes survive failures.
+- `File::try_clone` shares ownership of the original handle and its seek position.
+  The final owner closes the handle. All owners retain the same sharing mode.
+  The method keeps its `io::Result<File>` signature and currently requires
+  neither a native duplication call nor a new allocation. `File` remains
+  single-threaded, without the desktop `std::fs::File` Send and Sync traits.
+  Serialize access during `set_len`, which seeks, resizes and restores the
+  original position. The volume controls extension contents. Appending still
+  seeks before each write. Use one writer and request `share_mode(0)` when
+  exclusivity is needed. Flush user buffers first. Both sync methods call
+  FlushFileBuffers. Power-loss durability is unverified.
+- Permissions expose only the read-only attribute through a path-based
+  read-modify-write. No handle-based attribute setter, ACLs, canonicalization,
+  links or locking are provided. Zero FILETIME values report `Unsupported`.
+  Setters truncate to 100 ns and reject zero, all-ones and overflow. Volumes
+  may have coarser precision. The path setter opens an existing writable file.
+
+### Stage 3.1 build evidence
+
+- Source `6efeec602f8b7d206113594544ea8c52319a73d6021ec5929c84dab017deff54-dirty`,
+  Rust 1.100.1 (`20ddd0171`), Cargo 1.100.1 (`3acc79c0c`), SDK image
+  `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9`.
+  Unfiltered build ID
+  `8b58f6561ab04f367dcfaaea7573dfc1f3606471c9e5282fbe98760c85f7e774`.
+- `make test-host` passed pinned formatting, 37 Rust tests (35 runner,
+  2 CLI, 0 macro) and 8 Python tests. Host-only cases include every UTF-16
+  code unit, comparisons with host path iteration, invalid extensions,
+  native length limits, FILETIME conversion and panic recovery.
+- `make check-ce` linked all 12 examples and the runner. `make wince-test`
+  independently produced the same 450,048-byte ARM CE PE, subsystem 9,
+  entry RVA `0x51660`, SHA-256
+  `43b5bb92daeed77036910322ca827f36e6b011f5f0cf08491812cdf664d43398`.
+  The existing unstable strict-align warning remains.
+- SDK headers, libcoredll.a and final COREDLL imports agree on DuplicateHandle,
+  GetFileInformationByHandle, SetEndOfFile, SetFileAttributesW and SetFileTime.
+  A first 52-byte C layout assumption failed. CE adds dwOID at offset 52.
+  The corrected clang-16 ARM probe with short wchar and _WIN32_WCE=0x502
+  and Rust assertions agree on 56 bytes, alignment 4 and field offsets.
+  ARM code zeroes 56 bytes. The duplication call matches the C probe with
+  process pseudo-handles 66, aligned stack and trailing arguments 0, 0, 2.
+  These checks do not establish ROM export availability or vendor ABI parity.
+- The CERF run of this earlier build is recorded below. The successful iPAQ
+  journal uses the corrected build.
+
+### Stage 3.1 CERF failures and follow-up
+
+CERF CE 5.2.1235, platform 3, completed all 115 cases in
+`target/wince/bin/wt-03eda934/test-results.jsonl`. Its SHA-256 is
+`41432c9fe582586a481f4823f585978f58372988272e483c4f88cec37445aac4`.
+The parser reported 97 SDK passes, 14 matching supervisor fixtures, four
+unexpected outcomes, zero skips and confirmed cleanup for all cases.
+
+| Case | Observed outcome |
+| --- | --- |
+| `fs.enumerate.v1`, `fs.literals.v1` | Ready record present, terminal record missing, exception exit `0xc0000005` |
+| `fs.duplicate.v1` | `InvalidInput`, native error 87 |
+| `fs.times.v1` | Handle timestamp check passed. The path modified-time assertion failed. |
+
+The old PE imported `memcpy`. The CERF log gives return address
+`0x00070708` for repeated faults at `coredll.dll+0x53d04`, including
+the fault at `0x1c00000c`. In the matching linked executable,
+`0x00070704` calls `memcpy` inside the byte-vector clone used by directory
+entries. The log does not identify which case produced a particular abort.
+The caller uses `orr` to form stack addresses before copying the returned
+entry. These instructions rely on the Rust ARM stack being 8-byte aligned.
+
+The failed timestamp was `0x156ea17800000000` seconds. The expected value
+was `0x00000003156ea178` seconds. The old timestamp caller used
+`orr r5, r0, #4` on a stack slot to advance one word. If SP enters Rust
+four bytes off an 8-byte boundary, that OR leaves the address unchanged
+and the caller reads the seconds one word early. The recorded values
+match that error exactly. The same incoming misalignment would shift
+the directory entry copy and corrupt its owned-vector fields. The
+original PE entry preserved the incoming stack alignment without correcting
+it. This diagnosis follows the emitted instructions and observed values.
+The journal did not record the incoming SP.
+
+The ARM entry now saves the incoming stack, aligns it to 8 bytes, calls
+the Rust body and restores the original stack on return. Incoming thread
+and window callbacks still need their own ABI measurements. The CE layout
+probe confirmed the 560-byte search record, filename at byte 40,
+56-byte handle metadata record and 8-byte FILETIME with low word first.
+The find and time signatures matched the SDK headers and import library.
+The enumeration buffer is initialized before each synchronous call.
+The entry owns its decoded bytes and the iterator closes the independent
+search handle with FindClose. This review found no change required in
+UTF-16 ownership or FILETIME arithmetic. See the [CE search record
+reference](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms892378(v=msdn.10)).
+
+The archive contains DuplicateHandle, but CERF rejected the file-handle
+operation. The SDK now uses reference-counted ownership of the original
+open file. Clones retain the same cursor and share restrictions, survive
+either wrapper being dropped, and close the handle once on final drop.
+The runner no longer imports DuplicateHandle. This behavior applies to
+SDK File values within the process.
+
+The rebuilt plan contains **102 SDK cases and 14 supervisor fixtures**.
+It keeps all 115 previous case IDs and adds `intrinsics.stack_alignment.v1`.
+The existing filesystem tests also check clone lifetime under exclusive
+sharing, timestamp agreement across path and handle queries, and ownership
+of multiple directory records after closing the search. A complete run
+should produce 234 events.
+
+Pinned formatting, 37 Rust host tests and 8 Python tests passed.
+`make check-ce` built all 12 examples and the complete runner in a fresh
+container. The inspection directory includes entry disassembly and PE
+headers. The runner is ARM CE PE32, subsystem 9, with entry RVA `0x1000`.
+The existing strict-align warning remains.
+
+| Build input or output | Identity |
+| --- | --- |
+| Source | `6efeec602f8b7d206113594544ea8c52319a73d6021ec5929c84dab017deff54-dirty` |
+| Runner build | `95da61e8962cc56b0d5c8c1f9b280cfa4dddda92440a08ef99d3dc0dddfa0492` |
+| SDK image | `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9` |
+| Rust and Cargo | 1.100.1, rustc `20ddd0171`, cargo `3acc79c0c` |
+| Runner SHA-256 | `f048e5d93a0ce8448f37a7838d712a8947c98e5608e518f8b240abcea3441bc7` |
+
+### Stage 3.1 verified native runs
+
+Both journals passed `make report` and contain 234 events with a valid
+`run_end`. Their ordered plans match all 116 registered case IDs. Each run
+recorded **102 SDK passes, 14 matching supervisor self-tests, zero unexpected
+failures and zero SDK skips**. Every finish record confirmed cleanup. The
+intentional skip counted as a matching supervisor fixture. The intentional
+hang was terminated and reaped. Both export directories contain only the
+journal.
+
+| Profile | Reported OS | Report path | Journal SHA-256 |
+| --- | --- | --- | --- |
+| CERF, PXA270, Windows Mobile 6 Professional | CE 5.2.1235, platform 3 | `target/wince/bin/wt-040606d4/test-results.jsonl` | `bc51eb2b008561338f73cab796d446a1c2d6d085b234ec32bb47126ca4aba54b` |
+| Physical HP iPAQ 214, PXA310, Windows Mobile 6 Classic | CE 5.2.1711, platform 3 | `target/wince/bin/wt-000c0096/test-results.jsonl` | `fcd4505fe3b31d3a73acf6dcd832aed31a7e759956c16a3db406202ca56f5f6f` |
+
+Both journals report the corrected build ID, dirty source revision, SDK image,
+Rust 1.100.1, and ARMv5TE. Those fields agree with the build manifest.
+Recomputing the build ID from the source files and unfiltered selection also
+matched. The local PE digest matches the manifest. The journals carry the
+embedded build ID, and the host artifact supplies the executable digest.
+Both journals label the profile `unspecified`. Device identities come from
+the run context and agree with the reported CE build numbers. Exact ROM
+digests, CERF revision, storage configuration and power state were unrecorded.
+
+The analyzer reported no regressions against the earlier CERF failure
+journal and the earlier iPAQ baseline. All four earlier CERF failures
+passed in the corrected CERF journal. The historical journals and crash
+evidence remain available.
+
+| Area | Observed on both profiles |
+| --- | --- |
+| I/O | Registered cursor, adapters, vectored fallback, formatting, line buffering and writer recovery scenarios passed. |
+| OS strings and paths | UTF-16 round trips including unpaired surrogates in memory, path iteration and editing, and enumeration of Unicode disk names passed. Acceptance of unpaired surrogates as on-disk filenames remains unverified. |
+| Filesystem | Enumeration, literal name handling, directory records after search closure, resizing, permissions and path/handle timestamp queries passed. |
+| Shared file ownership | The clone shared the file position, survived dropping the original wrapper, and kept the file exclusively open until final drop. The test then reopened and removed the file. |
+| ARM process entry | `intrinsics.stack_alignment.v1` observed an 8-byte-aligned stack inside the Rust case. The archived PE disassembly shows the thunk aligning SP before the Rust call and restoring it on return. |
+
+The successful runs establish behavior for the tested cases on the two
+reference profiles. The earlier alignment diagnosis remains an inference
+from the failing values, crash location and emitted instructions. Neither
+journal measured the loader’s incoming SP before the thunk or identifies
+which earlier case generated a particular crash dialog. Formal ARM ABI
+and memory-ordering guarantees, callback entry alignment, concurrent append,
+power-loss durability, storage exhaustion and results on other ROMs or
+filesystems still require separate evidence.

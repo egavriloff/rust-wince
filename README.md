@@ -144,10 +144,10 @@ for differences, missing functionality, and verification status.
 | Module | Available functionality |
 | --- | --- |
 | `wince` | `#[wince::main]`, `message_box`, and `text_dialog`. |
-| `ffi` | Owned and borrowed NUL-terminated UTF-16 strings. |
-| `path` | UTF-8 paths, joining, parent and file names, and metadata queries. |
-| `fs` | Files, open options, directory traversal, basic metadata, copy, rename, and removal. |
-| `io` | System errors, read, write, seek, buffered streams, lines, and copy. |
+| `ffi` | Lossless OS strings and NUL-terminated UTF-16 strings. |
+| `path` | CE paths, components, ancestors, name and extension editing, and filesystem queries. |
+| `fs` | Files, resizing, shared handle ownership, directory traversal, metadata, read-only attributes and timestamps. |
+| `io` | Cursors, stream adapters, vectored I/O, formatting, buffering, line writers and copy. |
 | `env` | Executable path, temporary directory, raw command line, and parsed arguments. |
 | `process` | Command arguments, spawn, status, child ID, wait, polling, bounded wait, kill and exit. |
 | `time` | `Duration`, `Instant`, `SystemTime`, and the Unix epoch. |
@@ -166,7 +166,7 @@ SDK image. The [audit](docs/audit.md) records host checks, PE inspection,
 and the remaining runtime checks. No emulator or device run was performed
 as part of that audit.
 
-The native compatibility runner completed the full suite on both reference
+Before Stage 3.1 the native runner completed the baseline suite on both reference
 profiles. Each run recorded 86 SDK passes, 14 matching supervisor self-tests,
 and zero unexpected outcomes or SDK skips.
 
@@ -180,6 +180,14 @@ rendezvous channels, filesystem cleanup, and child process supervision.
 Formal ARM memory ordering and full ABI validation remain open. See the
 [native reports and build identity](docs/compatibility.md#verified-native-runs)
 and the [audit follow-up](docs/audit.md#native-verification-follow-up).
+
+The corrected Stage 3.1 runner recorded **102 SDK passes and 14 matching
+supervisor self-tests** on both CERF (CE 5.2.1235, run `040606d4`) and the
+physical HP iPAQ 214 (CE 5.2.1711, run `000c0096`). Each run had zero unexpected
+failures, zero SDK skips and confirmed cleanup for all 116 cases. The runs
+exercised the expanded I/O, filesystem, OS string and path APIs, shared
+file-handle ownership, and Rust stack alignment after ARM process entry.
+See the [Stage 3.1 journals and build identity](docs/compatibility.md#stage-31-verified-native-runs).
 
 ## Roadmap
 
@@ -254,7 +262,7 @@ CERF and Windows CE system images are distributed separately from the SDK.
 - The intermediate target selects Linux and Unix conditional code. Third-party crate compatibility is limited.
 - The ARM code generation flags include unstable options. The formal ABI and memory ordering contracts remain open.
 - A panic requests whole-process termination with code 101. No unwinding or recovery. Verify exit behavior on each ROM.
-- Paths require valid UTF-8. File append uses separate seek and write calls.
+- `DirEntry::file_name` returns `OsString`. Use the lossless path accessors for arbitrary native names. Append uses separate seek and write calls. See the [application contract](docs/compatibility.md#application-contract).
 - Process support lacks output capture. Termination and timed waits have been exercised on the two reference ROM builds.
 - Networking, a general UI toolkit, and resource packaging are pending.
 - Compatibility with other devices and Windows CE versions remains unverified.
