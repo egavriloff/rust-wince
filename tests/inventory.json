@@ -498,13 +498,14 @@
     {
       "family": "spawn, JoinHandle",
       "implementation": "partially_implemented",
-      "scope": "Send + static work and result, try_spawn extension, spawn, join, detach on drop. Join returns io::Result<T>. Missing is_finished, thread accessor and panic transport.",
+      "scope": "Send + static work and result, try_spawn, spawn, detach, thread, is_finished and io::Result join. Panic aborts.",
       "tests": [
         "thread.join.v1",
         "thread.string.v1",
         "thread.count.v1",
         "thread.detach.v1",
-        "thread.stress.v1"
+        "thread.stress.v1",
+        "thread.identity.v1"
       ],
       "verification": {
         "audit": "B A",
@@ -514,13 +515,33 @@
     },
     {
       "family": "Other thread APIs",
-      "implementation": "missing",
-      "scope": "Builder, name, stack size, current Thread and ThreadId, scope, scoped handles, park/unpark, available parallelism and thread-local storage support.",
-      "tests": [],
+      "implementation": "partially_implemented",
+      "scope": "Builder name and stack reservation request, current Thread and ThreadId, scope and scoped handles, park/park_timeout/unpark. No available_parallelism.",
+      "tests": [
+        "thread.stack.v1",
+        "thread.rejected.v1",
+        "thread.tokens.v1",
+        "thread.race.v1",
+        "thread.scoped.v1"
+      ],
       "verification": {
         "audit": "—",
-        "cerf": "uncovered",
-        "ipaq": "uncovered"
+        "cerf": "matched",
+        "ipaq": "matched"
+      }
+    },
+    {
+      "family": "thread_local! and LocalKey",
+      "implementation": "partially_implemented",
+      "scope": "Per-thread lazy values, with/try_with, Cell and RefCell accessors. Recursive initialization and teardown rejected. Destruction on normal SDK worker return only.",
+      "tests": [
+        "tls.isolation.v1",
+        "tls.destruction.v1"
+      ],
+      "verification": {
+        "audit": "—",
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {
@@ -559,10 +580,11 @@
     {
       "family": "Mutex, MutexGuard",
       "implementation": "partially_implemented",
-      "scope": "new/lock/try_lock/get_mut and RAII guard. Uses I/O errors, no const construction, into_inner or poisoning. Recursion returns WouldBlock.",
+      "scope": "Const new, lock/try_lock/get_mut/into_inner, Default, From and RAII guard. I/O errors, no poisoning. Recursion returns WouldBlock.",
       "tests": [
         "mutex.recursive.v1",
-        "mutex.contention.v1"
+        "mutex.contention.v1",
+        "mutex.extraction.v1"
       ],
       "verification": {
         "audit": "B A",
@@ -573,7 +595,7 @@
     {
       "family": "Condvar, WaitTimeoutResult",
       "implementation": "partially_implemented",
-      "scope": "new, Default, wait, wait_while, wait_timeout, wait_timeout_while, notify_one/all and timed_out. Notify is fallible. Wait returns I/O errors. No const constructor.",
+      "scope": "Const new, Default, wait, wait_while, wait_timeout, wait_timeout_while, notify_one/all and timed_out. Notify is fallible. Wait returns I/O errors.",
       "tests": [
         "condvar.one.v1",
         "condvar.all.v1",
@@ -590,10 +612,11 @@
     {
       "family": "RwLock and guards",
       "implementation": "partially_implemented",
-      "scope": "new/read/write/try_read/try_write/get_mut. Writer preference, no const constructor, into_inner, poisoning or RwLockWriteGuard::downgrade.",
+      "scope": "Const new, read/write/try_read/try_write/get_mut, Default, From, into_inner and atomic downgrade. Writer preference, no poisoning.",
       "tests": [
         "rwlock.guards.v1",
-        "rwlock.concurrent.v1"
+        "rwlock.concurrent.v1",
+        "mutex.extraction.v1"
       ],
       "verification": {
         "audit": "B",
@@ -604,9 +627,10 @@
     {
       "family": "Once",
       "implementation": "partially_implemented",
-      "scope": "Const new, Default, call_once and is_completed. No wait/wait_force/call_once_force/is_poisoned or OnceState.",
+      "scope": "Const new, Default, call_once, is_completed, wait/wait_force, call_once_force and OnceState. No poisoning.",
       "tests": [
-        "once.concurrent.v1"
+        "once.concurrent.v1",
+        "once.waits.v1"
       ],
       "verification": {
         "audit": "B A",
@@ -617,11 +641,12 @@
     {
       "family": "OnceLock",
       "implementation": "partially_implemented",
-      "scope": "Const new, Default, get/get_mut/get_or_init/set/take/into_inner and Drop. Missing wait and std trait conveniences such as Clone for cloneable values.",
+      "scope": "Const new, Default, get/get_mut/get_or_init/set/take/into_inner, wait, Clone, From and equality.",
       "tests": [
         "once_lock.publish.v1",
         "once_lock.take.v1",
-        "once_lock.drop.v1"
+        "once_lock.drop.v1",
+        "once.waits.v1"
       ],
       "verification": {
         "audit": "B",
@@ -631,13 +656,16 @@
     },
     {
       "family": "Barrier, BarrierWaitResult, LazyLock",
-      "implementation": "missing",
-      "scope": "No counterparts.",
-      "tests": [],
+      "implementation": "partially_implemented",
+      "scope": "Reusable Barrier with leader election. LazyLock const new, Default, Deref, force/force_mut and get/get_mut. Panic aborts.",
+      "tests": [
+        "barrier.generations.v1",
+        "lazy.concurrent.v1"
+      ],
       "verification": {
         "audit": "—",
-        "cerf": "uncovered",
-        "ipaq": "uncovered"
+        "cerf": "matched",
+        "ipaq": "matched"
       }
     },
     {

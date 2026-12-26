@@ -71,7 +71,7 @@ identity and can reuse stale image builtins. The SDK remains on Rust/Cargo
 
 ## Adding cases
 
-1. Choose a family in [inventory.json](../tests/inventory.json). The 58
+1. Choose a family in [inventory.json](../tests/inventory.json). The 59
    families follow the [audit](audit.md#api-inventory). `implementation`
    describes the current scope and `verification.audit` preserves the old
    S/B/H/A evidence codes. Record new CERF and iPAQ evidence independently,
@@ -556,3 +556,155 @@ which earlier case generated a particular crash dialog. Formal ARM ABI
 and memory-ordering guarantees, callback entry alignment, concurrent append,
 power-loss durability, storage exhaustion and results on other ROMs or
 filesystems still require separate evidence.
+
+## Stage 3.2 threads, synchronization and TLS
+
+The unfiltered runner retains the 116 Stage 3.1 IDs and adds 12 SDK cases
+in `thread`, `mutex`, `once`, `barrier`, `lazy` and `tls`. Expect **114 SDK
+cases and 14 supervisor self-tests**. New cases use the normal 30 s child
+budget. The supervisor, protocol and archived results are unchanged.
+`previously_matched` in the inventory identifies older cases that matched
+on both profiles before a family gained pending cases.
+
+### Thread and ownership contract
+
+- `thread::current()` and both handle types expose the same cloneable
+  `Thread`. Its opaque ID is unique within this process. Exhaustion panics
+  before reuse. Names are Rust metadata. `Builder::spawn` and
+  `spawn_scoped` reject embedded NUL with `InvalidInput`. Zero stack size
+  selects the PE default. Nonzero sizes request a reservation with the
+  header flag `STACK_SIZE_PARAM_IS_A_RESERVATION` (0x10000). Requests must
+  leave room for rounding up to 64 KiB in a DWORD. The ROM can reject the
+  call. A successful launch does not establish the actual reservation.
+- Creation transfers a boxed closure and packet reference to one callback.
+  On failure the caller saves the OS error before reclaiming both. A
+  `OnceLock<Mutex<T>>` publishes a Send-only result without exposing a
+  shared reference to it. `is_finished` polls the native handle with zero
+  timeout and panics on wait failure. `join` waits through TLS cleanup and
+  returns `io::Result<T>`. Ordinary drop closes the handle and detaches.
+  Close errors during drop cannot be returned. Panic terminates the whole
+  process. There is no unwind, panic payload or cancellation.
+- `scope` uses an invariant, higher-ranked lifetime. A participant registers
+  each successful spawn before it can return. The scope owns the native
+  handles independently of the typed handles and waits outside the list
+  lock so workers can register nested spawns. Explicit joins can remove a
+  confirmed handle early. Even a forgotten handle cannot bypass the wait,
+  though forgetting it leaks its Rust packet. Failure to confirm exit while
+  draining aborts before borrowed storage can expire. A blocked worker or
+  cyclic join can block the application indefinitely.
+- `unpark` publishes under the token mutex. Repeated calls coalesce.
+  `park` and `park_timeout` consume at most one token. A timeout racing a
+  notification either consumes it while holding the mutex or leaves it for
+  the next call. Timed waits depend on the existing performance counter.
+  Native failures in these infallible APIs panic.
+
+### TLS lifecycle
+
+`wince::thread_local!` creates static `thread::LocalKey<T>` values. Both
+ordinary and const expressions initialize lazily. Values can be non-Send.
+`with` and `try_with` lend only for the callback. Cell and RefCell helpers
+include `set` (bypasses first initialization), `replace` and `take`, plus
+Cell `get` and `update` and RefCell `with_borrow` and `with_borrow_mut`.
+
+One process-lifetime CE index holds a per-thread registry. In the SDK
+headers preprocessed for ARM and CE 5.2, `kfuncs.h` implements `TlsAlloc`
+as `TlsCall(0, 0)`. `winbase.h` defines failure as DWORD 0xffffffff and
+declares pointer-returning `TlsGetValue` and BOOL `TlsSetValue`. The three
+callable symbols and `CreateThread` were checked in `libcoredll.a`. No
+index is recycled while another thread may hold state. Index exhaustion
+is cached and fails subsequent spawns. Worker slot installation or
+unlink failure panics. Access to an unavailable slot fails via `try_with`.
+
+A pending entry blocks same-key recursion. Other keys can initialize
+without an outstanding registry borrow. Normal SDK worker return disables
+all keys before dropping values on that worker. During teardown and
+recursive initialization `try_with` returns `AccessError`, and `with`
+panics. `current()` remains usable during destruction. Destructor order
+is unspecified. Main and foreign threads have no SDK worker return hook
+and retain allocations until process exit. Avoid TLS on short-lived
+foreign threads. Forced termination, panic and direct exit skip cleanup.
+Do not depend on TLS for flushing or releasing essential resources.
+
+### Synchronization review
+
+- Mutex, RwLock, Condvar and Barrier support const construction. First use
+  lazily initializes boxed critical sections, so a try operation can wait
+  for initialization. Lock acquisition, extraction and condition waits
+  retain SDK I/O results. No poison survives process abort. Poison queries
+  are false and clearing has no effect. Guards stay on their owning thread.
+  `RwLockWriteGuard::downgrade` transfers ownership under the state mutex.
+  Writer preference remains, including the recursive-read deadlock risk.
+- Barrier waiters recheck the generation and elect one leader per round.
+  `Once::wait`, `wait_force`, `call_once_force`, `OnceLock::wait` and
+  `LazyLock` use the existing acquire/release state machine. Only the
+  winning initializer can take the lazy closure. Recursive initialization
+  can deadlock. Contention uses millisecond polling.
+- Condvar registration precedes guard release. Queue removal after a
+  successful signal wins over a concurrent timeout before cleanup.
+  Notifications are transient. Use predicate loops. Notification can
+  fail partway through a broadcast and wait errors can consume the guard.
+- The existing MPSC APIs cover the pinned stable channel operations.
+  Receiver remains single-consumer. Native resource failures may panic
+  even during drop. The existing `recv_deadline` is an SDK extension.
+  Rust 1.100.1 marks it and `is_disconnected` unstable and hides
+  `send_timeout` for internal tests. No channel algorithm changed.
+
+### Stage 3.2 verification
+
+- Host checks passed with pinned formatting, 42 Rust tests (2 cargo-wince
+  and 40 wince-test), 8 Python tests and a positive type control plus 7
+  expected compiler rejections. Fixtures simulate CE TLS and failed thread
+  creation, including last-error capture before closure destruction.
+  Initial checks exposed a TLS result alias conflict and a missing fixture
+  close symbol. The first runner compile rejected moving a borrowed lazy
+  test counter. All three were corrected before the successful checks.
+- `make check-ce` built all 12 examples and the full runner in a fresh
+  offline SDK. Revision `c591cb76eb49c7cc0140351feb7235530e27fd081293a0a27d572cde463203a3-dirty`,
+  source/build ID `6b760ae826b27a3df4026aa11998485ebdb314d703518e36671b6888cf23b301`,
+  image `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9`,
+  rustc 1.100.1 (20ddd0171), Cargo 1.100.1 (3acc79c0c), LLVM 23.1.5.
+  The pinned strict-align warning persists. The 528,384-byte runner has
+  SHA-256 `a97a568c5bd2d4b84fbf5144a0f3beb2517c7f607c74beec285bc5e8a15c51a1`.
+- ARM machine 0x1c0, subsystem 9, image base 0x10000, entry RVA 0x1520.
+  COREDLL is the only DLL, including the three TLS imports, CreateThread,
+  events, critical sections and both interlocked helpers. No PE TLS
+  directory. The stripped image contains 42 matching alignment sequences
+  for entry and 41 workers. The linked stack probe at 0x111c0 saves r4
+  and LR, aligns SP down to eight, calls 0x1d668 with r0 intact, restores
+  SP and registers and returns with BX LR. The thunk leaves r9 alone.
+  The sampled Rust prologue reserves 24 plus 32 bytes. Assembly scans
+  found no Linux TLS helpers, syscall instructions, ARM exclusives or
+  literal Linux helper addresses. The CAS helper retains exchange fences
+  before comparison and on success and mismatch.
+### Stage 3.2 verified native runs
+
+| Profile | Reported OS | Run | Journal SHA-256 |
+| --- | --- | --- | --- |
+| CERF, PXA270, Windows Mobile 6 Professional | CE 5.2.1235, platform 3 | `043391e6` | `76f9cdadd8743792894b37593a22e695541db34b62f1dff2469e0b7a1a7cd999` |
+| Physical HP iPAQ 214, PXA310, Windows Mobile 6 Classic | CE 5.2.1711, platform 3 | `000e3427` | `6fe97e4d278336ca0fbcac6713443490304f167a93d43f3df6881ecf90815fb3` |
+
+The journals are under `target/wince/bin/wt-<run>/test-results.jsonl`.
+Both match the revision, build ID, SDK image, compiler version, architecture
+and unfiltered 128-case plan for the build above. Both embed the profile
+label `unspecified`. Device attribution follows the supplied run mapping
+and the matching reported OS builds. The local executable and the copy
+on the mounted iPAQ card match the manifest SHA-256.
+
+The report analyzer found 114 SDK passes, 14 matching supervisor
+self-tests, zero unexpected failures and zero SDK skips per run. Each
+journal has 128 confirmed cleanups and a complete run-end record.
+Comparison with the corresponding Stage 3.1 journal found no regressions.
+The expected supervisor skip fixture matched on both runs.
+
+| Area | Observed on both profiles |
+| --- | --- |
+| Thread lifecycle and parking | Stable IDs, name propagation, status polling, join, detach, builder input rejection, token coalescing and timed unpark races passed. |
+| Worker ABI | A worker launched with a 256 KiB stack request and observed an eight-byte-aligned Rust stack. The case measures alignment, while actual reservation size remains unmeasured. |
+| Scoped workers | Nested borrowing, explicit join, and scope exit after dropping or forgetting handles passed. |
+| Synchronization | Barrier generations, leader election, concurrent lazy initialization, Once and OnceLock publication, lock extraction and RwLock downgrade passed alongside existing contention, condition variable, channel and atomic cases. |
+| TLS | Per-thread initialization and isolation, recursion rejection, set without initialization, and destructor execution before join returned passed. During teardown, key access failed while thread metadata was still available. |
+
+These cases exercise the documented contracts on two ROMs. Formal ARM
+memory ordering, full ABI and interworking, and resource exhaustion
+remain open. The TLS lifecycle limits above still apply to main and
+foreign threads and forced termination.

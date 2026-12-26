@@ -130,3 +130,12 @@ pub mod path;
 #[cfg(test)]
 #[path = "../../../crates/wince/src/time/mod.rs"]
 pub mod time;
+
+#[cfg(test)]
+mod concurrency_host;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/sync/mod.rs"]
+pub mod sync;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/thread/mod.rs"]
+pub mod thread;

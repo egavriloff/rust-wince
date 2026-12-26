@@ -110,6 +110,18 @@ Build identity, journal hashes and the historical failures are in the
 | A2 | The ARM process entry thunk aligns SP before calling Rust. The native stack-alignment case passed on both profiles. | The original loader stack was unmeasured. The hypothesis for the earlier CERF faults remains inferred. Thread and window callback entry, vendor ABI details and interworking remain open. |
 | F1–F3 | Both runs passed the registered buffered I/O, filesystem, path and OS string cases. Clone tests observed shared position, retained exclusive sharing, survival after dropping the original and a successful reopen after final drop. | Concurrent append, storage exhaustion, power-loss durability, broader filesystem behavior and acceptance of unpaired surrogates as disk names remain outside the tested scenarios. |
 
+### Stage 3.2 follow-up
+
+CERF CE 5.2.1235 and the physical iPAQ 214 CE 5.2.1711 each recorded 114
+SDK passes and 14 matching supervisor self-tests, with all 128 cleanups
+confirmed. [Stage 3.2 journals and build identity](compatibility.md#stage-32-verified-native-runs)
+
+| Finding | Native evidence and remaining limits |
+| --- | --- |
+| A1, S1 | Existing atomic cases and new barrier, lazy publication and lock downgrade cases passed. The runs sample interleavings. The formal ordering contract for interlocked helpers remains open. |
+| A2, T1 | Worker entry observed eight-byte Rust stack alignment. Named worker identity, parking and nested scoped joining passed, including forgotten handles. Actual stack reservation, general register and interworking probes, and resource limits remain open. |
+| Thread-local storage | Isolation, recursive initialization rejection and teardown before join returned passed for SDK workers. The SDK has no destructor hook for main or foreign threads, and forced termination skips cleanup. |
+
 ## Build and architecture
 
 ### Source map
@@ -317,6 +329,11 @@ The unit is a public API family, with method groups separated where readiness di
 | Links, full permissions, file locking | Platform-limited | No hard link, read_link, symlink_metadata, no-follow policy or lock/unlock API. Check filesystem support individually. Read-only attribute is a narrower facility. | — |
 
 ### Time, concurrency and synchronization
+
+The following rows describe the audited baseline. See the [Stage 3.2
+follow-up](compatibility.md#stage-32-threads-synchronization-and-tls) for
+the worker alignment thunk, scoped joining, CE TLS, lock ownership and
+publication changes. See the native verification follow-up for the exercised paths and remaining ABI and ordering questions.
 
 | API family | Status | Available behavior and gaps | Evidence |
 | --- | --- | --- | --- |

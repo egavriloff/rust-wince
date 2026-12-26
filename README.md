@@ -151,8 +151,8 @@ for differences, missing functionality, and verification status.
 | `env` | Executable path, temporary directory, raw command line, and parsed arguments. |
 | `process` | Command arguments, spawn, status, child ID, wait, polling, bounded wait, kill and exit. |
 | `time` | `Duration`, `Instant`, `SystemTime`, and the Unix epoch. |
-| `thread` | Native threads, join, detach on drop, sleep, and yield. |
-| `sync` | `Arc`, `Weak`, mutexes, condition variables, reader-writer locks, `Once`, and `OnceLock`. |
+| `thread` | Named and scoped threads, stack requests, join and polling, parking, sleep, yield, and TLS via `wince::thread_local!`. |
+| `sync` | `Arc`, `Weak`, mutexes, condition variables, reader-writer locks, barriers, `Once`, `OnceLock`, and `LazyLock`. |
 | `sync::mpsc` | Unbounded, bounded, and zero-capacity channels. |
 
 ### Verification
@@ -188,6 +188,13 @@ failures, zero SDK skips and confirmed cleanup for all 116 cases. The runs
 exercised the expanded I/O, filesystem, OS string and path APIs, shared
 file-handle ownership, and Rust stack alignment after ARM process entry.
 See the [Stage 3.1 journals and build identity](docs/compatibility.md#stage-31-verified-native-runs).
+
+The [Stage 3.2 concurrency changes](docs/compatibility.md#stage-32-threads-synchronization-and-tls)
+passed all **114 SDK cases and 14 supervisor self-tests** on CERF
+(CE 5.2.1235, run `043391e6`) and the physical HP iPAQ 214 (CE 5.2.1711,
+run `000e3427`). Both runs confirmed cleanup for all 128 cases, with zero
+unexpected failures and zero SDK skips. TLS destructors run on normal SDK
+worker return.
 
 ## Roadmap
 

@@ -58,6 +58,8 @@ mod time;
 #[path = "../../../examples/ffi/src/checks.rs"]
 mod wide;
 
+#[path = "concurrency.rs"]
+mod concurrency;
 #[path = "expansion.rs"]
 mod expansion;
 #[path = "file_cases.rs"]
@@ -223,6 +225,18 @@ pub static CASES: &[Case] = &[
     case!("fs.literals.v1", |dir| file_cases::literals(Path::new(dir))),
     case!("time.instant.v1", time::instant()?),
     case!("time.system.v1", time::check_system()?),
+    case!("thread.identity.v1", concurrency::identity()),
+    case!("thread.stack.v1", concurrency::stack()),
+    case!("thread.rejected.v1", concurrency::rejected()),
+    case!("thread.tokens.v1", concurrency::tokens()),
+    case!("thread.race.v1", concurrency::race()),
+    case!("thread.scoped.v1", concurrency::scoped()),
+    case!("mutex.extraction.v1", concurrency::extraction()),
+    case!("once.waits.v1", concurrency::waits()),
+    case!("barrier.generations.v1", concurrency::generations()),
+    case!("lazy.concurrent.v1", concurrency::lazy()),
+    case!("tls.isolation.v1", concurrency::isolation()),
+    case!("tls.destruction.v1", concurrency::destruction()),
     case!("thread.join.v1", threads::basic()),
     case!("thread.string.v1", threads::join_string()),
     case!("thread.count.v1", threads::counters()),

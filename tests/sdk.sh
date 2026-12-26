@@ -11,7 +11,8 @@ if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
     unset WINCE_DEFAULT_ARGS
     export WINCE_SAMPLE=/out/host-fixture.jsonl
-    cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test
+    timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test
+    source tests/thread-types.sh
     exit
 fi
 WINCE_BUILD=$({
@@ -68,7 +69,7 @@ for exe in target/wince/bin/*.exe; do
     grep -Eq 'mov[[:space:]]+sp, (r12|ip)' "${out%.txt}.entry.txt"
     grep -qi 'DLL Name: COREDLL.dll' "$out"
 done
-for name in CreateProcessW TerminateProcess WaitForSingleObject GetExitCodeProcess FlushFileBuffers InterlockedCompareExchange InterlockedExchange; do
+for name in TlsCall TlsGetValue TlsSetValue CreateThread CreateProcessW TerminateProcess WaitForSingleObject GetExitCodeProcess FlushFileBuffers InterlockedCompareExchange InterlockedExchange; do
     grep -wq "$name" "$audit/wince-test.exe.txt"
 done
 {
