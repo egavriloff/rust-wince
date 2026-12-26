@@ -103,10 +103,11 @@ impl Command {
         // SAFETY: successful creation initialized the output fields.
         let info = unsafe { info.assume_init() };
 
+        let mut thread_error = None;
         if !info.hThread.is_null() && info.hThread != INVALID_HANDLE_VALUE {
             // SAFETY: release the returned primary-thread handle once.
-            unsafe {
-                CloseHandle(info.hThread);
+            if unsafe { CloseHandle(info.hThread) } == FALSE {
+                thread_error = Some(Error::last_os_error());
             }
         }
 
@@ -117,11 +118,17 @@ impl Command {
         Ok(Child {
             handle: info.hProcess,
             id: info.dwProcessId,
+            status: None,
+            thread_error,
         })
     }
 
+    /// Wait indefinitely. For finite budgets use spawn and Child::wait_timeout.
     pub fn status(&mut self) -> Result<ExitStatus> {
-        self.spawn()?.wait()
+        let mut child = self.spawn()?;
+        let status = child.wait()?;
+        child.close()?;
+        Ok(status)
     }
 }
 

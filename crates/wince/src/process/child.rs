@@ -8,9 +8,14 @@ use crate::io::{Error, ErrorKind, Result};
 
 use super::ExitStatus;
 
+/// Owns the CE process handle. Dropping detaches without waiting or killing.
+/// A signaled exit is cached, including nonzero and high-bit DWORD values.
+#[derive(Debug)]
 pub struct Child {
     pub(super) handle: HANDLE,
     pub(super) id: u32,
+    pub(super) status: Option<ExitStatus>,
+    pub(super) thread_error: Option<Error>,
 }
 
 impl Child {
@@ -50,10 +55,17 @@ impl Child {
         }
     }
 
-    fn wait_ms(&self, ms: u32) -> Result<Option<ExitStatus>> {
+    fn wait_ms(&mut self, ms: u32) -> Result<Option<ExitStatus>> {
+        if let Some(status) = self.status {
+            return Ok(Some(status));
+        }
         // SAFETY: the handle is owned until Drop, and the wait borrows it.
         match unsafe { WaitForSingleObject(self.handle, ms) } {
-            WAIT_OBJECT_0 => self.exit_status().map(Some),
+            WAIT_OBJECT_0 => {
+                let status = self.exit_status()?;
+                self.status = Some(status);
+                Ok(Some(status))
+            }
             WAIT_TIMEOUT => Ok(None),
             WAIT_FAILED => Err(Error::last_os_error()),
             _ => Err(ErrorKind::Other.into()),
@@ -70,13 +82,28 @@ impl Child {
 
         Ok(ExitStatus(code))
     }
-}
+    /// CE extension. Detach and report handle cleanup failures, including
+    /// any primary-thread close error deferred so spawn can return the child.
+    /// No termination or wait is implied. Failed closes are never retried.
+    pub fn close(mut self) -> Result<()> {
+        self.release()
+    }
 
+    fn release(&mut self) -> Result<()> {
+        let handle = core::mem::replace(&mut self.handle, core::ptr::null_mut());
+        // SAFETY: only spawn supplies a non-null owned handle. Taking it
+        // before closing prevents a second close in Drop.
+        if !handle.is_null() && unsafe { CloseHandle(handle) } == FALSE {
+            return Err(Error::last_os_error());
+        }
+        match self.thread_error.take() {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+}
 impl Drop for Child {
     fn drop(&mut self) {
-        // SAFETY: Child uniquely owns this handle until drop.
-        unsafe {
-            CloseHandle(self.handle);
-        }
+        let _ = self.release();
     }
 }
