@@ -24,7 +24,7 @@ Preserve the five SDK crates and their boundaries.
 | `wince` | Safe application-facing APIs and the entry macro re-export. |
 
 Use local workspace Cargo dependencies only, including for tests and tooling.
-Keep target code `no_std`. Examples and future native test executables use
+Keep target code `no_std`. Examples and native test executables use
 `staticlib` packages and the existing entry and build path.
 
 ## Build and ARM/CE contract
@@ -112,13 +112,14 @@ physical run.
 
 ## Compatibility testing workflow
 
-The native runner is future work. Implement a batch of SDK APIs, add
-compatibility cases, build the native test EXE, run it on Windows CE, collect
-incremental JSONL results, analyze failures and regressions, then fix and repeat.
+Use the [native runner](docs/compatibility.md). Implement a batch of SDK APIs,
+add cases and update the [inventory](tests/inventory.json). Run `make test-host`
+and `make wince-test`, run the EXE on Windows CE, collect incremental JSONL
+results, analyze failures and regressions with `make report`, then fix and repeat.
 Initial launch and report transfer may be manual. Emulator automation is
 optional and must not gate SDK work.
 
-The future supervisor should self-spawn one child per stable case ID, bound
+The supervisor should self-spawn one child per stable case ID, bound
 waits and termination/reap, and stop scheduling if cleanup cannot be confirmed.
 It should own the report, write and sync start and terminal events
 incrementally, and require a matching complete result and exit status to

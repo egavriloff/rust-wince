@@ -57,6 +57,8 @@ impl File {
         Ok(Self { handle, append })
     }
 
+    /// Request FlushFileBuffers and propagate the native error on failure.
+    /// Flush any BufWriter first. File::flush alone does not sync storage.
     pub fn sync_all(&self) -> Result<()> {
         let result = unsafe { FlushFileBuffers(self.handle) };
 

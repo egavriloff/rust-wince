@@ -29,6 +29,8 @@ impl OpenOptions {
         self
     }
 
+    /// Each write seeks to the end first. Concurrent appenders can overwrite
+    /// one another. Use a single writer and File::sync_all for journals.
     pub fn append(&mut self, value: bool) -> &mut Self {
         self.append = value;
         self

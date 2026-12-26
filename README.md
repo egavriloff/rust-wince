@@ -69,6 +69,26 @@ For a new workspace application, follow [the example manifest](examples/hello/Ca
 Use a unique package name under `examples/`, disable automatic binaries,
 and declare `src/main.rs` as a `staticlib`. The entry macro expects `fn main()`.
 
+### Compatibility testing
+
+From the host checkout with the SDK image and Python 3.9+ available, run
+
+```sh
+make test-host
+make wince-test
+# Or build and inspect the runner and all examples
+make check-ce
+```
+
+Copy only `target/wince/bin/wince-test.exe` to a writable CE directory.
+Launch it in File Explorer and export `wt-<run>\test-results.jsonl`
+from beside the EXE. The final dialog gives the full path.
+Use `make report REPORT=/path/to/test-results.jsonl` on the host.
+
+See the [runner guide](docs/compatibility.md) for filters, timeouts, recovery,
+baseline comparison and device checks, and the [API inventory](tests/inventory.json)
+for stable case IDs.
+
 ### Development
 
 Run these checks in the same container shell.
@@ -81,8 +101,8 @@ cargo wince build -p process-wince --release
 ```
 
 The process example expects `\Storage Card\env-wince.exe` on the device.
-Use disposable storage for the filesystem and I/O examples. They write
-and remove files at fixed paths.
+The filesystem and I/O demos require new directories at
+`\rust-wince-test` and `\rust-wince-io`. They refuse to reuse existing directories.
 
 `make stop` stops the development container. `make shell` reuses it.
 After rebuilding the image, exit the old shell and save any container-only
@@ -129,7 +149,7 @@ for differences, missing functionality, and verification status.
 | `fs` | Files, open options, directory traversal, basic metadata, copy, rename, and removal. |
 | `io` | System errors, read, write, seek, buffered streams, lines, and copy. |
 | `env` | Executable path, temporary directory, raw command line, and parsed arguments. |
-| `process` | Command arguments, spawn, status, child ID, wait, and polling. |
+| `process` | Command arguments, spawn, status, child ID, wait, polling, bounded wait, kill and exit. |
 | `time` | `Duration`, `Instant`, `SystemTime`, and the Unix epoch. |
 | `thread` | Native threads, join, detach on drop, sleep, and yield. |
 | `sync` | `Arc`, `Weak`, mutexes, condition variables, reader-writer locks, `Once`, and `OnceLock`. |
@@ -146,10 +166,20 @@ SDK image. The [audit](docs/audit.md) records host checks, PE inspection,
 and the remaining runtime checks. No emulator or device run was performed
 as part of that audit.
 
-Earlier project reports describe successful thread, atomic, synchronization,
-and message passing tests on the HP iPAQ 214. They also report emulator
-coverage of bounded and rendezvous channels, including timeout races.
-Physical validation of these newer channel types remains pending.
+The native compatibility runner completed the full suite on both reference
+profiles. Each run recorded 86 SDK passes, 14 matching supervisor self-tests,
+and zero unexpected outcomes or SDK skips.
+
+| Profile | Reported OS build | Run |
+| --- | --- | --- |
+| HP iPAQ 214 (PXA310, Windows Mobile 6 Classic) | CE 5.2.1711 | `0009b005` |
+| CERF (PXA270, Windows Mobile 6 Professional) | CE 5.2.1235 | `0350c237` |
+
+The cases exercised atomic publication, synchronization, bounded and
+rendezvous channels, filesystem cleanup, and child process supervision.
+Formal ARM memory ordering and full ABI validation remain open. See the
+[native reports and build identity](docs/compatibility.md#verified-native-runs)
+and the [audit follow-up](docs/audit.md#native-verification-follow-up).
 
 ## Roadmap
 
@@ -162,8 +192,8 @@ applications without requiring the full Rust standard library.
 - [x] Initial system, file, I/O, path, time, thread, and synchronization APIs
 - [x] Initial environment, child process, and dialog APIs
 - [ ] Validate ARM calling conventions, atomic ordering, and synchronization safety
-- [ ] Improve panic reporting, process exit, timeouts, and child termination
-- [ ] Automate isolated compatibility tests on CERF and physical hardware
+- [x] Exercise panic reporting, process exit, timeouts, and child termination on both reference profiles
+- [x] Complete the isolated compatibility suite on CERF and the reference iPAQ
 - [ ] Expand I/O, filesystem, environment, process, and timer support
 - [ ] Networking and application resources
 - [ ] SDK documentation, examples, and reproducible prebuilt images
@@ -222,10 +252,10 @@ CERF and Windows CE system images are distributed separately from the SDK.
 
 - Applications use `#![no_std]`, `staticlib` targets, and release builds.
 - The intermediate target selects Linux and Unix conditional code. Third-party crate compatibility is limited.
-- The ARM code generation flags include unstable options. ABI and atomic memory ordering still need device validation.
-- A panic puts the calling thread into a sleep loop. There is no stack unwinding or panic recovery.
+- The ARM code generation flags include unstable options. The formal ABI and memory ordering contracts remain open.
+- A panic requests whole-process termination with code 101. No unwinding or recovery. Verify exit behavior on each ROM.
 - Paths require valid UTF-8. File append uses separate seek and write calls.
-- Process support lacks a safe kill method, timed wait, and output capture.
+- Process support lacks output capture. Termination and timed waits have been exercised on the two reference ROM builds.
 - Networking, a general UI toolkit, and resource packaging are pending.
 - Compatibility with other devices and Windows CE versions remains unverified.
 

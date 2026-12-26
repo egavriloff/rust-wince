@@ -6,6 +6,7 @@ Audited revision `d4e0754d2961806f00961f3de7d6447d04c16a749d39f9e468478e413f21bd
 
 - [Evidence and limits](#evidence-and-limits)
 - [Prioritized findings](#prioritized-findings)
+- [Native verification follow-up](#native-verification-follow-up)
 - [Build and architecture](#build-and-architecture)
 - [ARM and Windows CE boundaries](#arm-and-windows-ce-boundaries)
 - [Runtime and SDK review](#runtime-and-sdk-review)
@@ -77,6 +78,22 @@ Severity reflects the consequence and breadth of a failure. P0 requires resoluti
 | F3 | P2 · source and host observations | UTF-8 paths, pattern-based metadata, partial error mapping and buffering differ from std. | Define compatibility cases per operation, including invalid data, root and empty directories. |
 | T1 | P2 · source | Clock APIs assert success. Timeout code relies on QPC progress. | Measure resolution, clock movement and suspend behavior. Give the supervisor an independent fallback. |
 | U1 | P2 · source | Fixed-class dialog and private message loop do not establish ownership for a multi-window toolkit. | Define UI thread, reentrancy, lifetime and quit contracts before exposing general controls. |
+
+## Native verification follow-up
+
+The findings above describe the audited revision. At corrected build
+`a97558d4bdff5f581b291a8de768e48b33deb483ad5ac2229bd548e6f53af41f`, the
+physical iPAQ run `0009b005` (CE 5.2.1711) and CERF run `0350c237`
+(CE 5.2.1235) each recorded 86 SDK passes, 14 matching fixtures and
+confirmed cleanup for every outcome. The build, journal hashes and scope
+are recorded in [Verified native runs](compatibility.md#verified-native-runs).
+
+| Findings | Evidence from the two runs | Open questions |
+| --- | --- | --- |
+| A1, S1 | The revised ARM helpers passed the registered compare-mismatch, subword, sequential consistency and publication cases. Thread, lock and channel cases passed, including bounded and rendezvous scenarios. | The COREDLL memory-ordering contract, unsafe publication invariants, untested schedules and resource-exhaustion paths still require evidence. |
+| A2 | The tested entry, thread and process calls ran successfully in the same ARM CE build on both profiles. | Vendor calling probes, incoming stack alignment, r9 and ARM/Thumb interworking remain open. |
+| R1, PROC1, T1 | Panic and worker panic, explicit exit and result disagreement matched their fixture expectations. The deliberate hang was terminated and reaped. SDK self-spawn, bounded wait and kill cases passed. | Exception callback delivery, failure under handle pressure, and timing across suspend remain open. |
+| F1–F3 | Both runs exported complete incremental journals. Enumeration, nested removal, scratch cleanup and the new empty-tree and invalid-input regressions passed on the tested volumes. | Concurrent append, storage exhaustion, power-loss durability, and broader filesystem and path semantics remain open. |
 
 ## Build and architecture
 
@@ -208,6 +225,7 @@ Source paths in this section are relative to [crates/wince/src](../crates/wince/
 - [OpenOptions](../crates/wince/src/fs/open_options.rs) checks access before creation flags and prioritizes `CREATE_NEW`. [File](../crates/wince/src/fs/file.rs) shares reads and writes, checks `INVALID_HANDLE_VALUE` and uses synchronous calls. It converts `ERROR_HANDLE_EOF` to a zero read. Seek splits a signed offset, clears last error and disambiguates a valid low word of all ones. Test negative seeks, high-word support and offsets near 2 and 4 GiB where the volume permits.
 - Append uses `seek(End(0))` followed by `WriteFile`. Two handles can seek to the same position before either writes. Even a single `write_all` can require several calls. `File::flush` succeeds without making a system call. `sync_all` calls `FlushFileBuffers`. Verify its support and durability on each volume. Close errors are ignored.
 - [Metadata](../crates/wince/src/fs/metadata.rs) calls `FindFirstFileW` on the supplied path. Wildcards may yield a first match. Test roots, trailing separators and literal wildcard rejection. [Directory iteration](../crates/wince/src/fs/read_dir.rs) checks attributes then enumerates `*`, stores the first record and skips dot entries. Initial `ERROR_FILE_NOT_FOUND` produces an empty iterator, while `ERROR_NO_MORE_FILES` ends subsequent reads and becomes NotFound in metadata. Establish the initial empty-directory result per filesystem. Search handles use `FindClose`. Entries cache their metadata.
+  The [first CERF run](compatibility.md#first-cerf-run-0345a8ef) observed initial `ERROR_NO_MORE_FILES` on an empty directory on the test volume. Directory iteration now handles that code as an empty search after verifying the directory. The [corrected runner](compatibility.md#verified-native-runs) passed the empty-directory and recursive cleanup cases on both tested profiles.
 - [Operations](../crates/wince/src/fs/operations.rs) delegate rename to `MoveFileW` and overwrite copy to `CopyFileW`. Copy reports a later destination size, which can change or fail after the copy succeeds. Verify rename-over-existing, cross-volume failures and attributes. Recursive creation tolerates an already existing directory after an attribute check. Recursive deletion rejects paths without a final name but does not enforce containment or handle concurrent tree replacement. Deep recursion retains directory handles and consumes stack. Avoid untrusted trees and shared test roots.
 - [Path](../crates/wince/src/path/path.rs) transparently borrows `str`. [PathBuf](../crates/wince/src/path/path_buf.rs) owns a String. Both separators are recognized lexically, with no drive or UNC model. Forward slashes are not universally rewritten before CE calls. Absolute pushes replace the base. Raw text equality and hashing preserve redundant separators. Host comparison found `x//y` unequal to `x/y` and `x/.` without a final name. Pinned Linux std gave equality and a final name of `x`. These are lexical comparisons, independent of CE path acceptance.
 - [Wide strings](../crates/wince/src/ffi) maintain exactly one final NUL through checked constructors and a transparent slice cast. Arbitrary nonzero units can include unpaired surrogates. Strict conversion rejects these. Lossy conversion is explicit. Paths, enumeration and process arguments cannot preserve every native name. Test limit lengths in code units, including surrogate pairs at buffer boundaries.
@@ -421,7 +439,7 @@ Two narrow workflows justify reusable skills. [ARM toolchain diagnosis](../.agen
 
 ## Blockers, assumptions and open questions
 
-**Current verification blockers**
+**Verification blockers at the audited revision**
 
 - No CE executable was run during this audit. The repository has no unattended CERF path, and the local installation uses separately managed device and storage state. The reference hardware was not available through this workflow. No emulator or physical result was inferred from existing binaries, logs or historical reports.
 - The image contains third-party CE headers and an import library. Matching vendor compiler probes, actual ROM contracts and hardware ordering evidence remain outstanding.
