@@ -5,7 +5,7 @@ use core::ptr;
 
 use wince_sys::coredll::CloseHandle;
 use wince_sys::process::{CreateProcessW, PROCESS_INFORMATION};
-use wince_sys::types::FALSE;
+use wince_sys::types::{FALSE, INVALID_HANDLE_VALUE};
 
 use crate::ffi::WideCString;
 use crate::io::{Error, ErrorKind, Result};
@@ -68,6 +68,8 @@ impl Command {
 
         let mut info = MaybeUninit::<PROCESS_INFORMATION>::zeroed();
 
+        // SAFETY: NUL-terminated inputs live through the synchronous call,
+        // command storage is writable, and info has the CE output layout.
         let result = unsafe {
             CreateProcessW(
                 program.as_ptr(),
@@ -87,12 +89,18 @@ impl Command {
             return Err(Error::last_os_error());
         }
 
+        // SAFETY: successful creation initialized the output fields.
         let info = unsafe { info.assume_init() };
 
-        if !info.hThread.is_null() {
+        if !info.hThread.is_null() && info.hThread != INVALID_HANDLE_VALUE {
+            // SAFETY: release the returned primary-thread handle once.
             unsafe {
                 CloseHandle(info.hThread);
             }
+        }
+
+        if info.hProcess.is_null() || info.hProcess == INVALID_HANDLE_VALUE {
+            return Err(ErrorKind::InvalidData.into());
         }
 
         Ok(Child {
