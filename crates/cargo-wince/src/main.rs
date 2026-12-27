@@ -89,7 +89,7 @@ fn build(package: &str) -> Result<(), String> {
         .args(["--entry", "entry", "--gc-sections", "-o"])
         .arg(&executable)
         .arg(&object)
-        .args(["-L", WINCE_LIB, "-lcompiler_builtins", "-lcoredll"]))?;
+        .args(["-L", WINCE_LIB, "-lcompiler_builtins", "-lcoredll", "-lws2"]))?;
 
     println!("Stripping executable...");
 
