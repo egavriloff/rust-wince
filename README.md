@@ -317,6 +317,20 @@ Special thanks to the developers keeping the Windows CE ecosystem alive:
 - [Max Kellermann](https://github.com/MaxKellermann) — Windows CE toolchain and runtime ports.
 - [ce-toolchain](https://github.com/Hedy88/ce-toolchain) — a valuable reference for building the Windows CE cross-compilation environment.
 
+## SDK readiness
+
+Stage 3.5 is ready for wince-ui development on CERF and the HP iPAQ 214.
+Both profiles passed 144 SDK cases and matched all 14 supervisor self-tests.
+The callback adapters, atomic publication regressions, UTF-16 concatenation
+and socket policy synchronization passed on both ROMs. General ABI and
+interlocked memory-ordering guarantees remain open.
+
+U1 is mandatory framework design work. Define window ownership, callback
+reentrancy, destruction and message-loop behavior before exposing safe
+controls. Markdown storage recovery is deferred to application development.
+See the [Stage 3.5 audit](docs/audit.md#stage-35-implementation-follow-up)
+and [native verification record](docs/compatibility.md#stage-35-verified-native-runs).
+
 ## Documentation
 
 - [Technical audit, API inventory, and development sequence](docs/audit.md)

@@ -1,5 +1,311 @@
 # Rust WinCE SDK technical audit
 
+## Stage 3.5 implementation follow-up
+
+**Ready to start wince-ui development on the two reference profiles.** The two reproduced
+source defects are fixed. Incoming ARM callbacks now have explicit stack
+and register handling. A1 and A2 retain formal platform evidence requirements. Treat U1 as mandatory design work from the start. Cross-thread publication still depends on the interlocked contract.
+The [pre-change decision](#stage-35-readiness-decision) below records the
+original evidence and priorities. See the [build and manual checks](compatibility.md#stage-35-callbacks-atomics-and-regression-checks)
+for the exact binary and seven appended cases.
+
+| Finding | Current disposition | Remaining evidence |
+| --- | --- | --- |
+| A2 | Mitigated for the existing one-word and four-word callback signatures. Header, layout and linked instruction checks passed. | Both ROMs passed the isolated ABI probes. Confirm vendor register rules, including r9 during imported calls. Exception delivery remains unverified. |
+| A1 | Existing lowering retained after inspection. No missing ordering call reproduced in the pinned helpers. Added branch checks and native regressions. | The CE sources cited below do not promise the full fence semantics required by Rust. Keep threaded safety claims conditional on that contract. |
+| F3 concatenation | Fixed in [OsString::push](../crates/wince/src/ffi/os.rs). A single borrowed view supplies the prefix, first code unit and suffix. | Host regression and both native runs passed. Disk acceptance of lone surrogates remains independent. |
+| Socket policy | Fixed in [deadline.rs](../crates/wince/src/net/deadline.rs). Mode and both directional budgets share a mutex. | Host snapshot and concurrent transfer tests passed. Both ROMs passed the native Winsock policy race case. |
+
+Both final runs recorded 144 SDK passes and 14 matching supervisor
+self-tests with all 158 cleanups confirmed. Both worker and window
+entries observed SP modulo eight of 4 and ARM return state. Synthetic
+ARM/Thumb returns, nested dispatch, fence publication, contended lanes,
+UTF-16 concatenation and concurrent socket settings passed on both
+profiles. See the [verified native runs](compatibility.md#stage-35-verified-native-runs).
+
+**A2 boundary.** The [runtime adapter](../crates/wince-runtime/src/lib.rs)
+now covers thread start, the dialog WNDPROC and the optional runner
+exception filter. It requires a word-aligned, writable incoming stack and
+at most four integer or pointer words. It saves r4–r11 and LR, keeps
+r0–r3 intact, aligns down and passes original SP and LR in two stack
+slots for the probes. The Rust body receives an eight-byte-aligned stack.
+The adapter restores the saved frame through r4, leaves r0 intact and
+returns with `bx lr`. The process entry keeps its existing dedicated thunk.
+The [Arm procedure call standard](https://github.com/ARM-software/abi-aa/blob/main/aapcs32/aapcs32.rst)
+defines the Rust-side public stack alignment and permits platform-specific
+r9 use. Saving r9 on return does not reserve it while Rust is executing.
+The compiler uses it as a working register. No incoming stack arguments,
+aggregate or floating returns, or unwinding are supported by this adapter.
+
+**A1 contract.** Reviewed the pinned `core/src/sync/atomic.rs` and
+`compiler-builtins/compiler-builtins/src/sync/arm_linux.rs` against the
+[patch](../crates/cargo-wince/src/atomics.rs) and generated code. Rust
+requires atomicity even for Relaxed. An acquire observing a release or
+its release sequence publishes earlier writes to subsequent reads. Failed
+CAS is a load and must honor its failure ordering. Release and acquire
+fences need a connecting atomic observation. SeqCst additionally requires
+a single consistent order for those operations. These requirements extend
+to safe consumers such as Arc, OnceLock, TLS initialization and worker results.
+
+| Pinned ARM lowering | Evidence and dependency |
+| --- | --- |
+| Relaxed word access | Aligned ordinary loads/stores can be emitted directly. They require indivisible coherent access and supply no publication by themselves. |
+| Acquire and SeqCst loads, failed CAS | CAS with zero expected and replacement can read a nonzero value and take the mismatch exit. Both exits execute an exchange after the observed load. |
+| Successful CAS, release stores and RMW | Exchange precedes the aligned load. The CE compare-exchange retries from the load on contention. A final exchange precedes return. Subword updates mask and merge the containing word and retry on any changed lane. |
+| Standalone fence | `__sync_synchronize` exchanges an aligned stack word. Compiler ordering and a real platform barrier for other addresses are both required. |
+
+The [LLVM libcall contract](https://llvm.org/docs/Atomics.html#libcalls-sync)
+sets the backend requirement. The CE 5.0 [exchange](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms933771%28v%3Dmsdn.10%29)
+and [compare-exchange](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms933769%28v%3Dmsdn.10%29)
+references describe atomic operations on the target variable. Exchange
+requires word alignment and excludes noncached memory. They do not establish
+ordering of unrelated locations on these CE 5.2 ROMs. Require implementation
+or vendor evidence covering the CPU, scheduler, coherent cacheable process
+memory, aligned loads and interlocked operations on each profile. The
+existing exchange calls remain a platform assumption. Stress can expose
+a violation but cannot certify ordering. No SMP, MMIO or DMA claim.
+
+**Scope for the next stage.** U1 is a mandatory wince-ui design requirement.
+Define thread ownership, reentrancy, state detachment, destruction and
+message-loop/quit behavior before safe controls. The hidden dispatch test
+is strictly an ABI probe. Markdown save recovery belongs to the application.
+
+## Stage 3.5 readiness decision
+
+Reviewed clean source `6bc4132304dfee9dbae3fe2f2587757eb3b7ef9c30b5f9e2f7487c29c7cc809b`.
+This pre-change review superseded the original recommendations. The [original findings](#prioritized-findings),
+API tables and dated follow-ups below retain their historical scope. Use the
+[current inventory](../tests/inventory.json) for implementation status.
+
+**Hold wince-ui implementation.** The SDK supports small headless applications
+on the two tested profiles. No confirmed P0 memory corruption or critical
+correctness defect emerged in this review. Two P1 gaps apply even to a
+single-threaded GUI, the incoming callback ABI and a reentrant window
+ownership contract. A third applies before relying on cross-thread publication.
+Passing native tests reduce uncertainty but cannot establish those contracts.
+
+**Local Markdown editor.** The SDK can represent native names and read,
+edit in memory and write bounded UTF-8 documents. It is ready for document
+logic and disposable-file tests. A user-facing editor still needs the GUI
+gates and a demonstrated way to recover the last good document after a
+failed save. Networking is independent of these decisions.
+
+### Evidence for this review
+
+| Level | Result and scope |
+| --- | --- |
+| Implemented | Documentation review only. Traced the five crates, examples, runner, build scripts and inventory. Spot-checked pinned Rust sources and CE declarations. No implementation or test changes. This is a source review of the principal safety boundaries, not a proof of all safe inputs or schedules. |
+| Host-tested | `make test-host` passed formatting, the Clang ARM Winsock header checks, 66 Rust tests (2 atomic patcher, 64 runner, zero macro tests), seven expected type rejections and eight Python tests. One separate ephemeral host probe reproduced the string issue below. Host doubles do not run COREDLL. |
+| Cross-compiled and linked | Ran [tests/sdk.sh check-ce](../tests/sdk.sh) offline with a read-only checkout and separate temporary output, preserving existing archives. Rebuilt the workspace CLI and adapted builtins. All 12 examples and the runner passed ARM WinCE PE, subsystem 9, entry symbol, alignment thunk and import checks. Runner entry RVA `0x1540`, COREDLL and WS2. Hello had no WS2 import. |
+| Emulator-tested | **Historical** CERF PXA270, WM6 Professional, CE 5.2.1235, run `05661515`. Rechecked the archived report and binary. Fresh EXE pending manual deployment and execution. |
+| Physical-device-tested | **Historical** HP iPAQ 214 PXA310, WM6 Classic, CE 5.2.1711, run `0013b636`. Rechecked the archived report and binary. No live hardware session or fresh EXE run. |
+
+Build identities for the offline ARM64 Linux SDK with clang-16, Rust/Cargo
+1.100.1, rustc `20ddd01716a87c0fcf06ae4752d85a4abc15bcdf`, LLVM 23.1.5
+
+- Image `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9`
+- Shared source/selection digest `11f5208d241b2d55e9540dff617f533abae0285e6765557c1d4470aae65eb757`
+- Fresh runner SHA-256 `e2c4948902c28c3b4e93a7827864c1bff4e0936636e3e1589fc1064295eb0c91`
+- Both archived runners SHA-256 `b02a1b6309503ea38f96b8b554bd1ef43c503436dd9e6f97fdfb97af64319c08`
+
+The 12 example hashes match the archived manifest. The runner embeds the
+revision separately. Both archives report `6ee4724e…-dirty` and profile
+`unspecified`. The current revision is present in fresh runner assembly.
+The build digest excludes that revision, image and toolchain inputs.
+Do not transfer execution evidence by build digest alone.
+
+Recomputed both journal hashes against the [Stage 3.4 record](compatibility.md#stage-34-final-native-verification)
+and ran `make report` on each local `target/wince/archive/<run>/test-results.jsonl`.
+Both plans and finish sequences match all 151 current registry IDs in order.
+Each had **137 SDK passes, 14 matching fixtures, 151 confirmed cleanups,
+zero unexpected failures and zero SDK skips**. Fixtures include one intentional
+skip, one failure, two panics, five abnormal exits, one timeout and four passes.
+Cleanup confirms supervision within the protocol, not a system-wide handle census.
+Profile attribution follows the recorded device mapping and OS builds.
+
+Of 59 inventory families, 51 link tests. The 141 distinct linked IDs cover
+all SDK cases and four fixtures. Eight families have no linked cases.
+The top-level `native_verification` still points to Stage 3.1. The dialog
+row maps only to runner success and stack alignment. Neither exercises
+focus, dispatch, controls or destruction. Preserve the [interrupted first run](compatibility.md#first-cerf-run-0345a8ef),
+[Stage 3.1 faults and file failures](compatibility.md#stage-31-cerf-failures-and-follow-up)
+and [network failures](compatibility.md#stage-34b-socket-option-follow-up).
+The later passes cover corrected scenarios. The original loader alignment
+diagnosis remains inferred.
+
+### Disposition of every original finding
+
+Priority here measures remaining work. P0 means a critical safety or
+correctness defect, P1 blocks the indicated UI work, P2 is non-blocking
+SDK debt and P3 is optional. A P1 verification gap does not imply a
+reproduced fault. Resolved applies to the original failure within the stated scope.
+
+| ID | Status | Remaining priority | Evidence and action |
+| --- | --- | --- | --- |
+| A1 | Mitigated | P1 for threaded UI | The missing mismatch barrier call is fixed. Establish what the ROM calls guarantee before relying on publication. |
+| A2 | Mitigated | P1 | Process and worker thunks align SP. Window and exception callbacks still enter compiled Rust directly. Validate the incoming convention. |
+| R1 | Resolved | P2 follow-up | One-shot panic reporting, exit 101 and independent timeout handling distinguish worker panic from hangs. Normal macro return is still zero. Applications must explicitly signal failure. Test exception delivery separately. |
+| PROC1 | Resolved | P2 follow-up | Bounded wait, kill, finite reap, cached status and explicit close are available. The supervisor rechecks timeout, waits up to three seconds after termination requests and stops on unconfirmed cleanup. Exercise handle pressure and interrupted launches. |
+| F1 | Mitigated | P2 | Exclusive, single-writer reports check writes and sync each event. Public append still separates seek and write. Test competing handles and failed sync before depending on storage guarantees. |
+| F2 | Resolved | — | Both file demos now require successful directory creation. Runner scratch is newly owned per attempt. Removal rejects roots and parent traversal. Retain failed scratch and exclude concurrent tree replacement. |
+| S1 | Unresolved | P2 for single-thread UI | Event failures still reach panic in channel, parking and guard paths. Resolve before using these as a required GUI wakeup mechanism. |
+| B1 | Mitigated | P2 | Patch anchors and helper checks now fail on selected drift. Strict alignment still warns, converter coverage is incomplete and Linux target assumptions remain. |
+| B2 | Mitigated | P2 | Isolated builds and manifests improve comparisons. Mutable image inputs, fixed CLI outputs and incomplete CI checks remain. |
+| F3 | Mitigated | P2 | Literal wide paths, enumeration and buffered I/O improved. Path semantics, provider behavior and the concatenation defect below limit parity. |
+| T1 | Mitigated | P2 | The supervisor uses finite native waits and wrapping ticks independently of SDK Instant. QPC and wall-clock conversion still assert success. Measure suspend, resolution and failure behavior. |
+| U1 | Unresolved | P1 | The private dialog loop and fixed class have no general lifetime or reentrancy contract. Define it before exposing safe windows. |
+
+### P1 decisions before GUI work
+
+1. **A2 — prove incoming callbacks.** [Entry](../crates/wince-macros/src/lib.rs)
+   and [worker](../crates/wince/src/thread/spawn.rs) save r4/LR, round SP
+   down to eight bytes, restore SP and return via `bx lr`. Fresh dialog
+   assembly for [window_proc](../crates/wince/src/text_dialog.rs) pushes
+   r11/LR then can call DestroyWindow. The [exception filter](../tests/wince-test/src/child.rs)
+   subtracts 24 bytes on its reporting path. Both preserve any incoming
+   four-byte skew. The bundled WNDPROC declaration and COREDLL symbols
+   agree with the intended four arguments and signed result. Incoming SP,
+   r9 use and ARM/Thumb state remain unmeasured. Compare vendor C and Rust
+   layouts and calls, including stack arguments, return values and saved
+   registers. Measure before the prologue and inside Rust on both ROMs,
+   including nested dispatch. Require guaranteed alignment or an independently
+   tested adapter before accepting arbitrary Rust callbacks.
+2. **U1 — define ownership and failure behavior.** The dialog borrows
+   stock font and brush, owns class registration and the parent window,
+   and relies on parent destruction for controls. It distinguishes message
+   error, quit and dispatch and reposts quit. It ignores destruction and
+   unregister failures, so cleanup can fail silently. A second registration
+   can collide while the first is live. A stale HWND being reused is a
+   risk, not an observed leak. Specify one UI thread and pump, class
+   lifetime across windows, unique destruction, rollback after partial
+   creation and final quit ownership. State must survive synchronous
+   reentry and detach exactly once. Hold no exclusive Rust borrow or lock
+   across native calls that can dispatch. Require manual evidence on both
+   profiles for failed creation, two windows, nested close, reopen, resize,
+   orientation, focus, Unicode input, quit propagation and stable resource counts.
+3. **A1 — gate cross-thread publication.** Fresh 32-bit CAS disassembly
+   shows InterlockedExchange at +0x24 before the load, compare-exchange
+   at +0x40 with retry, and exchange on success (+0x5c) and mismatch
+   (+0x80). The byte helper masks and merges the aligned word and uses
+   r9 across the native call. Halfword, word, RMW and fence checks passed.
+   Only the two interlocked imports remain undefined in the archive.
+   [OnceLock](../crates/wince/src/sync/once_lock.rs) exposes initialized
+   storage after acquire observes release. Arc, TLS slot publication and
+   worker results also depend on correct ordering. Verify aligned atomicity,
+   subword neighbor preservation and a full fence for unrelated memory
+   from the actual COREDLL implementations and CPU/scheduler contract.
+   Repeat publication, failed CAS and ordering stress under preemption on
+   each profile. Until then keep GUI state thread-local and avoid depending
+   on cross-thread sharing for safety. No SMP inference.
+
+### P2 defects, risks and platform limits
+
+**Socket policy race — source-confirmed interleaving, no native hang observed.**
+[transfer](../crates/wince/src/net/deadline.rs) loads nonblocking and the
+directional budget separately. Start with blocking policy and a finite read
+timeout. A reader sees nonblocking false. Another clone enables nonblocking
+and then clears the timeout. The reader now loads zero and can enter
+`select` with a null timeout after WouldBlock. Neither the old nor the new
+policy allowed unlimited waiting. Acquire/release on separate fields does
+not make the pair coherent. Serialize configuration changes with policy
+sampling or retry a versioned snapshot, releasing synchronization before
+I/O. Add a deterministic interleaving test for both directions. Meanwhile
+configure before sharing and avoid concurrent policy changes.
+
+For stable settings, FIONBIO stays enabled after activation. Readiness
+retries rebuild sets and debit wrapping ticks in slices of at most 60 s.
+Timeouts are per scalar operation. A ready retry can succeed after elapsed
+wall time exceeds the requested budget. DNS, multi-call transfers and
+suspend have no end-to-end bound. Private connect checks SO_ERROR and
+restores blocking mode. Arc keeps the socket live through calls, last drop
+attempts close before WSACleanup, and resolver lists are freed on early
+returns. Address lengths and transfer counts are checked. Loopback and
+localhost evidence includes contending readers. External DNS, LAN,
+remote connect expiry and UDP send expiry remain unverified. **Platform
+limitation** on both ROMs is UDP TTL get/set error 10042, explicitly
+confirmed in both journals. IPv6 transport is outside SDK scope.
+
+**UTF-16 concatenation — host reproduced.** [OsString::push](../crates/wince/src/ffi/os.rs)
+takes bytes from one `AsRef` call but reads the low surrogate from another.
+With destination `[D800]` and a stateful argument returning `[DC00]` then
+`"x"`, the pinned host probe returned `[D800, 0078]`. An empty second view
+would reach `unwrap`. Borrow once and decode that same view. Add changing-view
+and ordinary split-pair cases. This edge case does not establish corruption
+of ordinary stable path arguments.
+
+**Storage and editor safety.** The wide wrappers enforce one final NUL.
+WTF-8 preserves isolated units. Literal paths reject NUL, wildcards and
+more than 259 UTF-16 units, with extra space needed for searches.
+Enumeration checks termination and child names, pairs searches with FindClose
+and handles initial no-match. Native acceptance of isolated surrogates as
+filenames remains volume-dependent. Keep the original OsString for identity.
+Use lossy conversion only for display. Strict UTF-8 content decoding can
+fail independently. Bound input before allocation and establish BOM, line
+ending, embedded NUL and non-BMP selection behavior before editing.
+
+[fs::write](../crates/wince/src/fs/mod.rs) truncates before writing.
+[File](../crates/wince/src/fs/file.rs) clones share position and final
+CloseHandle through Rc. File is neither Send nor Sync. Open it on the
+owning thread. Flush buffered bytes explicitly, then sync the file.
+Drop cannot report errors. MoveFileW supplies no SDK guarantee of atomic
+replacement. **Editor release gate** — create an exclusive sibling, write,
+flush, sync and close it, preserve a recoverable original during replacement
+and verify reopening before declaring success. Test disk full, short write,
+sharing conflict, sync/rename failure, interruption at each transition and
+remount on internal and card storage. Never infer power-loss recovery from
+a successful flush or delete the only good copy to make rename succeed.
+
+**Runtime and synchronization.** [Allocator](../crates/wince-runtime/src/allocator.rs)
+checks padding arithmetic and stores the original heap pointer before the
+aligned result. Exercise over-alignment, reallocation and exhaustion on CE.
+Native outputs reviewed include zeroed search and process records consumed
+after success, writable command tails and checked file transfer lengths.
+Command-line borrowing assumes stable terminated OS storage. Dynamic function
+casts for the exception filter and hash provider depend on exact ROM
+signatures. Seed fallback is predictable and successful hash tests do not
+identify the provider path. Panic, explicit exit and forced termination skip
+destructors. Reporting can fail during reentry or stalled storage.
+
+Worker creation reclaims its boxed closure after saving the error on failure.
+Scoped registration and draining retain native handles even for forgotten
+joins. Joins can block indefinitely. Worker TLS disables keys before dropping
+values and unlinks the slot before freeing state. Main and foreign threads
+have no such return hook. Explicitly release UI resources before exit.
+Boxed critical sections stay put, guards cannot move across threads and
+condition waiters queue owned events before unlocking. Recursive Once
+initialization and recursive reads behind a waiting writer can deadlock.
+Failed broadcasts may wake only a subset. Inject event creation, wait,
+signal and close failures, including inside Drop, and verify bounded
+observation, state recovery or documented process abort. Keep blocking
+joins, DNS and storage operations off the message pump.
+
+**API and build reliability.** Spot checks against pinned std found familiar
+File signatures but different thread guarantees. Path name and extension
+return UTF-8 views where std returns OsStr. Use the SDK's `_os` accessors.
+Path equality preserves spelling, boolean queries hide errors, args are
+fallible snapshots, and join returns an I/O result without an unwind payload.
+Treat these as explicit compatibility differences. Desktop paths, pipes,
+working-directory services and unwind recovery remain outside the profile.
+
+The fresh assembly scan found no selected exclusive, doubleword load/store,
+hardware barrier, VFP load/store or syscall mnemonics, literal Linux helper
+addresses or `__aeabi_read_tp` in the 13 program assembly files. This is a
+text scan, not exhaustive linked-code validation. The ARM Linux intermediate
+target, unstable strict alignment flag and [converter](../crates/cargo-wince/src/asm.rs)
+still require review on any compiler change. Add converter fixtures for
+section prefixes, nesting and TLS rejection. Run host and isolated CE checks
+in CI, which currently formats and builds examples. Pin mutable Docker
+inputs, record sysroot hashes and compare clean ARM64 and x86-64 builds.
+Neither fresh image bootstrap nor remote CI was verified here. Use separate
+output directories to avoid stale EXEs and preserve manifests before reuse.
+
+**P3 optional improvements.** Index evidence per inventory family and
+revision, preserve CERF revision, ROM and storage identity with each journal,
+and collect repeated timing and resource distributions. Automating card
+transfer and launch is optional.
+
+## Historical audit baseline
+
 Audited revision `d4e0754d2961806f00961f3de7d6447d04c16a749d39f9e468478e413f21bd3e`, 2026-12-26. Scope covers all 112 tracked files at that revision. The baseline was clean. Generated artifacts, local device state, ROMs and third-party source trees are outside the source inventory.
 
 **Recommendation.** Keep the five-crate architecture and Docker pipeline. The SDK can produce small native executables. Before expanding its safe API, establish the ARM memory ordering contract, verify the OS boundary, and make failures observable. A test supervisor needs a dependable way to distinguish a completed child from a sleeping panic, a crashed child and a lost report.

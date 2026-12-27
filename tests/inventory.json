@@ -71,12 +71,20 @@
       "scope": "Borrowed and owned WTF-8 with inherent from_wide and encode_wide, strict/lossy Unicode views, fallible ownership conversion, growth and capacity controls. Interior NUL accepted until the C boundary.",
       "tests": [
         "ffi.os_strings.v1",
-        "path.edit.v1"
+        "path.edit.v1",
+        "ffi.push_once.v1"
       ],
       "verification": {
         "audit": "—",
         "cerf": "matched",
-        "ipaq": "matched"
+        "ipaq": "matched",
+        "previous_cases": {
+          "cerf": "matched",
+          "ipaq": "matched"
+        },
+        "stage_35_verified": [
+          "ffi.push_once.v1"
+        ]
       }
     },
     {
@@ -562,12 +570,22 @@
         "atomic.acquire.v1",
         "atomic.failed_cas.v1",
         "thread.count.v1",
-        "thread.stress.v1"
+        "thread.stress.v1",
+        "atomic.fence_publication.v1",
+        "atomic.contended_lanes.v1"
       ],
       "verification": {
         "audit": "B A",
         "cerf": "matched",
-        "ipaq": "matched"
+        "ipaq": "matched",
+        "previous_cases": {
+          "cerf": "matched",
+          "ipaq": "matched"
+        },
+        "stage_35_verified": [
+          "atomic.fence_publication.v1",
+          "atomic.contended_lanes.v1"
+        ]
       }
     },
     {
@@ -845,7 +863,8 @@
         "net.nonblocking.v1",
         "net.options.v1",
         "net.clones.v1",
-        "net.shared_timeout.v1"
+        "net.shared_timeout.v1",
+        "net.policy_race.v1"
       ],
       "verification": {
         "audit": "—",
@@ -884,7 +903,14 @@
           "report": "target/wince/bin/wt-04778d73/test-results.jsonl",
           "evidence": "docs/compatibility.md#stage-34a-verified-cerf-run",
           "ipaq": "deferred"
-        }
+        },
+        "previous_cases": {
+          "cerf": "matched",
+          "ipaq": "matched"
+        },
+        "stage_35_verified": [
+          "net.policy_race.v1"
+        ]
       }
     },
     {
@@ -926,28 +952,58 @@
       "scope": "Implemented CE-specific entry and dialogs. No std equivalent. No general application, resources, controls or layout framework yet. Manual UI checklist only for dialogs.",
       "tests": [
         "runner.success.v1",
-        "intrinsics.stack_alignment.v1"
+        "intrinsics.stack_alignment.v1",
+        "abi.registers.v1",
+        "abi.worker.v1",
+        "abi.window.v1"
       ],
       "verification": {
         "audit": "B A",
         "cerf": "matched",
-        "ipaq": "matched"
+        "ipaq": "matched",
+        "previous_cases": {
+          "cerf": "matched",
+          "ipaq": "matched"
+        },
+        "stage_35_verified": [
+          "abi.registers.v1",
+          "abi.worker.v1",
+          "abi.window.v1"
+        ]
       }
     }
   ],
   "native_verification": {
-    "build": "95da61e8962cc56b0d5c8c1f9b280cfa4dddda92440a08ef99d3dc0dddfa0492",
+    "build": "a35a61df6b96f3b2c25000e02c54bd9e570293ed4beb5cb215aa8686b701c7dd",
     "scope": "matched means all linked case IDs passed or met their supervisor fixture expectations with confirmed cleanup.",
+    "exe_sha256": "9b26777848c11eee4a7eb9748c479ca659304ea1a352d6acdccf03e091fdb8e8",
     "cerf": {
-      "run": "040606d4",
+      "run": "065b80f5",
       "platform": "CE 5.2.1235 platform 3",
-      "report": "target/wince/bin/wt-040606d4/test-results.jsonl"
+      "report": "target/wince/archive/065b80f5/test-results.jsonl",
+      "journal_sha256": "060a6a8179cea2a8f8e38e9ff12dc2e0be4ff9828333087ec01d0ea971d3ca7d"
     },
     "ipaq": {
-      "run": "000c0096",
+      "run": "0017580f",
       "platform": "CE 5.2.1711 platform 3",
-      "report": "target/wince/bin/wt-000c0096/test-results.jsonl"
+      "report": "target/wince/archive/0017580f/test-results.jsonl",
+      "journal_sha256": "3ec59a3b4d2648697be2e0ae8c283f8d27701a3c71bcd194b22a6d95ef020d9a"
     },
-    "evidence": "docs/compatibility.md#stage-31-verified-native-runs"
+    "evidence": "docs/compatibility.md#stage-35-verified-native-runs",
+    "stage_31": {
+      "build": "95da61e8962cc56b0d5c8c1f9b280cfa4dddda92440a08ef99d3dc0dddfa0492",
+      "scope": "matched means all linked case IDs passed or met their supervisor fixture expectations with confirmed cleanup.",
+      "cerf": {
+        "run": "040606d4",
+        "platform": "CE 5.2.1235 platform 3",
+        "report": "target/wince/bin/wt-040606d4/test-results.jsonl"
+      },
+      "ipaq": {
+        "run": "000c0096",
+        "platform": "CE 5.2.1711 platform 3",
+        "report": "target/wince/bin/wt-000c0096/test-results.jsonl"
+      },
+      "evidence": "docs/compatibility.md#stage-31-verified-native-runs"
+    }
   }
 }

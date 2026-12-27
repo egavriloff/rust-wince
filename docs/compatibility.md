@@ -1,5 +1,7 @@
 # Native compatibility tests
 
+See the [Stage 3.5 verified native runs](#stage-35-verified-native-runs).
+
 ## Routine batch
 
 Build from the host checkout. Use `make build` first if the SDK image is absent.
@@ -1222,3 +1224,133 @@ IPv6 remains limited to address representation and parsing. External DNS,
 LAN connectivity, UDP send timeout expiry, and connection deadline expiry
 against a remote peer remain unverified. Timing across suspend remains
 unverified.
+
+## Stage 3.5 callbacks, atomics and regression checks
+
+The full candidate preserves the first 151 IDs in order, checked against
+HEAD and both archived Stage 3.4 plans. Seven new child cases bring the
+plan to **158 cases, 144 SDK checks and 14 supervisor self-tests**.
+[Inventory](../tests/inventory.json) entries distinguish earlier matches
+from pending cases. Earlier journals and their known failures remain
+historical evidence.
+
+### What changed and what to observe
+
+| New case | Check |
+| --- | --- |
+| `abi.registers.v1` | Synthetic caller tests both word-aligned SP residues and both ARM and Thumb return states. Checks four input registers, aligned Rust SP, exact restored SP, r4–r11 including r9, and the returned word. Also calls the exception filter with null information and expects zero. |
+| `abi.worker.v1` | CE CreateThread passes an opaque token. The worker samples the incoming SP and LR from the adapter and checks Rust alignment. A finite wait and GetExitCodeThread verify the high-bit DWORD result. The handle is closed on all normal and error returns. |
+| `abi.window.v1` | Registers a private class, creates a hidden window, sends a synchronous message and reenters the procedure with a second message. Checks signed and unsigned arguments, aligned Rust stack, high-bit LRESULT and nonvolatile registers across the complete SendMessageW call. Checks destruction and unregister. No interactive UI or message loop. |
+| `atomic.fence_publication.v1` | 512 rounds of release fence, relaxed flag store/load and acquire fence. The payload is a separate relaxed atomic. Acknowledgement prevents overlap between rounds. |
+| `atomic.contended_lanes.v1` | Two participants start together and perform 1,023 byte additions and 1,023 halfword compare-exchanges in one aligned word. Check prior values, wrap, final counts and an untouched neighbor. |
+| `ffi.push_once.v1` | A changing AsRef supplies a low surrogate followed by a suffix. Joining it to a high surrogate must use the first view throughout. Also checks a second ordinary split pair. |
+| `net.policy_race.v1` | On idle UDP loopback a clone cycles between a 10 ms budget and nonblocking mode. Every published state is bounded. Receives must time out or return WouldBlock. An unlimited wait hits the independent child deadline. |
+
+The [callback probes](../tests/wince-test/src/abi.rs) use the same
+[ARM adapter](../crates/wince-runtime/src/lib.rs) as the SDK worker,
+dialog and optional exception filter. In the two native entry cases,
+`finish.diagnostic` records incoming SP modulo eight (0 or 4) and the
+return state indicated by LR bit zero. The window note is for the outer
+custom message. Both nested and outer returns are checked. The synthetic
+Thumb landing pad exercises return interworking without requiring a
+Thumb ROM caller. A null exception argument does not exercise OS delivery.
+
+The socket policy replaces the separate atomic loads described in Stage
+3.4. The SDK now copies mode and both budgets under one short mutex.
+Enabling FIONBIO precedes publication and native nonblocking mode stays
+enabled. No policy lock spans ioctl, transfer, select or a retry. The
+snapshot determines the entire scalar call. Changing settings does not
+cancel it. The host uses a standard mutex in place of a CE critical section.
+Host tests force the old read/update ordering on a snapshot and race
+clones through scripted send and receive calls. A null select timeout
+would fail the scripted checks. Existing mode failure, tick wrap and
+stale readiness tests remain in the suite.
+
+### Stage 3.5 build record
+
+- Revision `6bc4132304dfee9dbae3fe2f2587757eb3b7ef9c30b5f9e2f7487c29c7cc809b-dirty`
+- Build `a35a61df6b96f3b2c25000e02c54bd9e570293ed4beb5cb215aa8686b701c7dd`
+- SDK image `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9`
+- Rust/Cargo 1.100.1, rustc `20ddd01716a87c0fcf06ae4752d85a4abc15bcdf`,
+  LLVM 23.1.5, Linux ARM64 host, clang-16, ARMv5TE Linux intermediate target.
+- Full `target/wince/bin/wince-test.exe`, 615,936 bytes, SHA-256
+  `9b26777848c11eee4a7eb9748c479ca659304ea1a352d6acdccf03e091fdb8e8`.
+  Default arguments empty, profile `unspecified`.
+
+| Level | Evidence |
+| --- | --- |
+| Implemented | Shared ARM callback adapter, string and socket fixes, regression cases and stronger build checks. The [ordering audit](audit.md#stage-35-implementation-follow-up) found no additional verified lowering defect. The interlocked implementation is unchanged. |
+| Host-tested | `make test-host` passed formatting, 69 Rust tests (2 patcher, 67 harness, zero macro), seven expected type rejections and eight Python tests. Clang accepted the ARM CE 5.2 [callback and interlocked declarations](../tests/callbacks.c) and Winsock checks. The ARM cases require native execution. |
+| Cross-compiled and linked | `make wince-test` and `make check-ce` produced the same runner digest. All 12 examples and the runner passed PE checks. Runner PE32 ARM WinCE, subsystem 9, entry RVA `0x1894`, COREDLL and WS2 imports. Pinned `+strict-align` still emits its unstable feature warning. |
+| Emulator-tested | CERF run `065b80f5` passed. |
+| Physical-device-tested | Physical HP iPAQ 214 run `0017580f` passed. |
+
+[Build checks](../tests/sdk.sh) retain evidence in
+`target/wince/inspection/`. The callback listings check the linked save,
+alignment, call, restore and state-aware return sequence, including 45
+runner worker trampolines. `abi-callers.txt` shows the register comparisons.
+`abi-thumb.txt` decodes the return pad at VA `0x1182c` as Thumb `bx pc`
+and `nop`. Linear ARM decoding calls this word undefined. The archive had
+only InterlockedExchange and InterlockedCompareExchange unresolved.
+Nine helper listings cover all observed runner `__sync` call names, including
+the aligned load retry, separately fenced mismatch and success exits,
+RMW loops and standalone fence. A text scan of all program assembly found
+no selected post-ARMv5 exclusive/barrier instructions, LDRD/STRD, VFP
+loads/stores, SVC/SWI, Linux helper literals or TLS access helpers.
+These checks cannot establish runtime ABI or hardware ordering.
+
+### Manual acceptance on each profile
+
+1. Preserve the manifest, inspection files and exact EXE. Verify the digest
+   above before copying. Use the [routine batch](#routine-batch) separately
+   on CERF PXA270, WM6 Professional CE 5.2.1235 and physical HP iPAQ 214
+   PXA310, WM6 Classic CE 5.2.1711. Record actual ROM, emulator build,
+   storage, power state and intervention. Launch without filters. Keep
+   each exported directory and hash the original JSONL.
+2. Compare only to the same device and ROM. With the local archives and
+   the two exports saved under distinct names, run
+
+   ```sh
+   make report REPORT=results/cerf-35.jsonl BASELINE=target/wince/archive/05661515/test-results.jsonl
+   make report REPORT=results/ipaq-35.jsonl BASELINE=target/wince/archive/0013b636/test-results.jsonl
+   ```
+
+3. Require the candidate build identity, 158 ordered starts and finishes,
+   144 SDK passes, 14 matching fixtures including the deliberate skip,
+   158 confirmed cleanups, no SDK skips and no regressions. Inspect the
+   raw ABI notes even on success. Repeat the concurrency and callback
+   cases under scheduling pressure on each profile. Retain every timeout,
+   missing result or failed cleanup and investigate before promotion.
+4. Separately verify vendor ABI details and the actual interlocked and
+   scheduler contract for each ROM. A passing run establishes observations
+   for that binary and workload only. It cannot certify memory ordering,
+   exception delivery, arbitrary callbacks or future GUI ownership behavior.
+
+### Stage 3.5 verified native runs
+
+| Profile | Reported ROM | Run | Journal SHA-256 |
+| --- | --- | --- | --- |
+| CERF PXA270, WM6 Professional | CE 5.2.1235 platform 3 | `065b80f5` | `060a6a8179cea2a8f8e38e9ff12dc2e0be4ff9828333087ec01d0ea971d3ca7d` |
+| HP iPAQ 214 PXA310, WM6 Classic | CE 5.2.1711 platform 3 | `0017580f` | `3ec59a3b4d2648697be2e0ae8c283f8d27701a3c71bcd194b22a6d95ef020d9a` |
+
+Both journals match the build, revision, image, Rust version and ARMv5TE
+architecture above. The host runner and mounted iPAQ executable match the
+manifest SHA-256. The iPAQ journal also matches the mounted copy. CERF
+identification comes from the journal, supplied profile mapping and matching
+host build. Both journals report profile `unspecified`.
+
+Each run matched the complete 158-case registry in order, with 144 SDK
+passes, 14 matching supervisor self-tests, 158 confirmed cleanups, zero
+failures and zero SDK skips. The existing analyzer found no regressions
+against CERF `05661515` and iPAQ `0013b636`. The original reports remain
+under `target/wince/bin/wt-<run>/`. Copies, the matching host EXE and build
+inspection files are under `target/wince/archive/<run>/`.
+
+On both ROMs the worker and window probes reported incoming SP modulo eight
+of 4 and ARM return state. Both passed the aligned Rust entry and return
+checks. The nested dispatch and synthetic ARM/Thumb register checks passed,
+as did the fence publication, contended atomic lanes, UTF-16 concatenation
+and socket policy cases. Exception filter null handling was tested directly.
+OS exception delivery and general vendor ABI guarantees still require
+separate evidence. The atomic runs sampled concurrency on these profiles.
+The full-fence contract for the ROM interlocked implementation remains open.
