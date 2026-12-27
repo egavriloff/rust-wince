@@ -213,7 +213,6 @@ impl UdpSocket {
 
 #[cfg(test)]
 mod tests {
-    use super::deadline::Setting;
     use super::*;
     #[test]
     fn timeout_conversion() {

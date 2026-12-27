@@ -1,4 +1,4 @@
-#![cfg_attr(not(test), no_std)]
+#![cfg_attr(all(target_arch = "arm", not(test)), no_std)]
 #![cfg_attr(not(test), no_main)]
 
 extern crate alloc;
@@ -67,8 +67,8 @@ fn main() {
     }
 }
 
-// Portable cases run unchanged against SDK sources with the host allocator.
-// Linking the target runtime here would replace the host panic handler.
+// Portable cases run unchanged against SDK sources with the host allocator
+// and panic handler. The CE runtime hooks are only installed on ARM.
 #[cfg(test)]
 #[path = "../../../examples/env/src/checks.rs"]
 mod args;

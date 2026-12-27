@@ -28,6 +28,7 @@ pub fn exit(code: u32) -> ! {
     }
 }
 
+#[cfg(target_arch = "arm")]
 #[panic_handler]
 fn panic(info: &PanicInfo<'_>) -> ! {
     let report = REPORTER.swap(ptr::null_mut(), Ordering::AcqRel);

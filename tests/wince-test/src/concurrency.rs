@@ -38,6 +38,7 @@ pub fn identity() {
     assert!(thread::spawn(|| thread::current().id()).join().unwrap() != t.id());
 }
 
+#[cfg(target_arch = "arm")]
 pub fn stack() {
     Builder::new()
         .stack_size(256 * 1024)

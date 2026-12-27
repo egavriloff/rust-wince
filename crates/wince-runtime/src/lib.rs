@@ -1,6 +1,9 @@
 #![no_std]
 
+// Host Cargo checks use the platform runtime. These hooks belong to CE.
+#[cfg(target_arch = "arm")]
 mod allocator;
+#[cfg(target_arch = "arm")]
 mod memory;
 mod panic;
 pub use panic::{PANIC_EXIT, exit, set_panic_reporter};

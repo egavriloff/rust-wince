@@ -12,7 +12,6 @@ bench = false
 
 [dependencies]
 wince-sys = { path = "../../crates/wince-sys" }
-
-[target.'cfg(target_arch = "arm")'.dependencies]
+# Type-check the CE runner on the host. Unit tests use the in-crate fixtures.
 wince = { path = "../../crates/wince" }
 wince-runtime = { path = "../../crates/wince-runtime" }

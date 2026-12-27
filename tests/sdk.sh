@@ -13,6 +13,7 @@ clang-16 -target armv5te-unknown-linux-gnueabi -fshort-wchar -Wno-ignored-attrib
     -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c
 if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
+    cargo check --offline --locked --workspace
     unset WINCE_DEFAULT_ARGS
     export WINCE_SAMPLE=/out/host-fixture.jsonl
     timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test

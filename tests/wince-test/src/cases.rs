@@ -58,6 +58,7 @@ mod time;
 #[path = "../../../examples/ffi/src/checks.rs"]
 mod wide;
 
+#[cfg(target_arch = "arm")]
 #[path = "abi.rs"]
 mod abi;
 #[path = "collections_cases.rs"]
@@ -155,6 +156,7 @@ pub static CASES: &[Case] = &[
     case!("intrinsics.division.v1", division()),
     case!("intrinsics.float.v1", floats()),
     case!("intrinsics.memory.v1", memory()),
+    #[cfg(target_arch = "arm")]
     case!("intrinsics.stack_alignment.v1", stack_alignment()),
     case!("atomic.rmw.v1", atomic::basic()),
     case!("atomic.mismatch.v1", mismatch()),
@@ -243,6 +245,7 @@ pub static CASES: &[Case] = &[
     case!("time.instant.v1", time::instant()?),
     case!("time.system.v1", time::check_system()?),
     case!("thread.identity.v1", concurrency::identity()),
+    #[cfg(target_arch = "arm")]
     case!("thread.stack.v1", concurrency::stack()),
     case!("thread.rejected.v1", concurrency::rejected()),
     case!("thread.tokens.v1", concurrency::tokens()),
@@ -347,13 +350,16 @@ pub static CASES: &[Case] = &[
         "net.shared_timeout.v1",
         net_cases::report(net_cases::shared_timeout())
     ),
+    #[cfg(target_arch = "arm")]
     case!("abi.registers.v1", abi::registers()),
+    #[cfg(target_arch = "arm")]
     case!(
         "abi.worker.v1",
         30000,
         "pass",
         with_note | _ | abi::thread_entry()
     ),
+    #[cfg(target_arch = "arm")]
     case!(
         "abi.window.v1",
         30000,
@@ -414,6 +420,7 @@ fn floats() {
     assert!((black_box(0f32) / black_box(0f32)).is_nan());
     assert!((black_box(1.0f64) / black_box(0.0)).is_infinite());
 }
+#[cfg(target_arch = "arm")]
 #[inline(never)]
 fn stack_alignment() {
     let remainder: u32;
