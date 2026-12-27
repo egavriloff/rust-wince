@@ -114,7 +114,7 @@ runner never relies on SDK append, a buffered destructor or a shared writer.
 | --- | --- |
 | `run_start` | Build and revision, profile, platform from `GetVersionExW` or its error, module filter and ordered plan |
 | `start` | ID, module, expected outcome, fixture flag, attempt number and budget, synchronized before spawn |
-| `finish` | Same key, actual outcome, evidence match, duration, PID, unsigned exit or null, ready and terminal record status, diagnostic, timeout, termination request, cleanup and native errors by phase |
+| `finish` | Same key, actual outcome, evidence match, duration, PID, unsigned exit or null, ready and terminal record status, diagnostic, timeout, termination request, cleanup and native errors by phase. A pass can carry a capability note in its diagnostic. |
 | `run_end` | Reconciled counts for finished cases, SDK passes, expected self-checks, skips and unexpected results |
 
 Each event carries `v`, a contiguous `seq` and `run`. The run token is local
@@ -851,3 +851,374 @@ of lone surrogates, repeated child status and confirmed helper cleanup.
 and records no provider result. CryptoAPI availability, the branch used
 and entropy quality therefore remain unverified on each ROM. The provider
 failure and cleanup checks above are host fixture evidence.
+
+## Stage 3.4a networking and TCP
+
+The Stage 3.4a runner contained **126 SDK cases and 14 supervisor self-tests**.
+All 135 Stage 3.3 IDs remain in order. The five additions each run in a
+separate child with the existing 30-second supervisor deadline and bounded
+termination and reap. Only the socket cases need a TCP stack. They bind
+`127.0.0.1:0` and use the assigned port, without Wi-Fi, DNS, a remote peer
+or an external server. A blocked operation counts against the child deadline.
+
+| Case | Expected observation |
+| --- | --- |
+| `net.addresses.v1` | Numeric IPv4 and IPv6 round trips, malformed input rejection, IPv6 transport rejection and error classification |
+| `net.lifecycle.v1` | Repeated startup and teardown, overlapping listeners, immediate rebind of a dropped listener with no connections |
+| `net.transfer.v1` | Endpoint agreement, accepted stream usable after listener drop, empty I/O, 32 binary request/reply rounds of 257 bytes and shutdown of both directions |
+| `net.half_close.v1` | Buffered bytes before peer EOF, reply after half-close and unexpected EOF on a further exact read |
+| `net.errors.v1` | Duplicate bind returns 10048, original listener still works, send after write shutdown returns 10058 |
+
+### Application contract
+
+The initial [networking module](../crates/wince/src/net/mod.rs) re-exported stable
+`core::net` address types and `AddrParseError`. Bind and connect take
+`Into<SocketAddr>` for one endpoint. IPv6 returns `Unsupported` before
+startup. A listener uses backlog five. Both owned and borrowed streams
+implement SDK Read and Write. Flush adds no delivery guarantee. Local read
+shutdown can produce a native error. Remote orderly closure yields EOF.
+UDP, hostname resolution, ToSocketAddrs, timeout and nonblocking APIs,
+cloning and socket options were deferred to Stage 3.4b.
+
+Every socket, including an accepted connection, acquires a Winsock 2.0
+reference. Startup errors come directly from WSAStartup. Other failures
+capture WSAGetLastError before releasing resources. Unknown codes retain
+their number with kind Other. Drop calls closesocket before WSACleanup.
+Drop cannot surface release errors. Rebinding exercises port release and
+does not measure kernel resource counts.
+
+### Build and verification
+
+[The C probe](../tests/winsock.c) checks CE 5.2 SDK header signatures,
+constants and layouts alongside the [Rust assertions](../crates/wince-sys/src/winsock.rs).
+Clang ignores the PASCAL stdcall attribute on this ARM target. The 14 calls
+use at most four word-sized arguments or narrower integers and scalar returns.
+The generated ARM code passes send and recv arguments in r0–r3 and checks
+r0 for -1 before fetching the error. Startup uses a 400-byte WSADATA and
+the inspected socket creation and accept frames preserve eight-byte stack
+alignment. No callback or assembly calling convention adapter was added.
+Vendor ABI, r9 preservation across ROM calls and ARM/Thumb interworking
+remain subject to native validation.
+
+`make test-host` passed formatting, 57 Rust tests, seven expected type
+rejections and eight Python tests. Four networking tests cover portable
+addresses, wire bytes and lengths, transfer bounds, and scripted failure
+cleanup. The fixtures exercise startup failure, version mismatch, invalid
+socket, bind/listen/connect failures and malformed accepted peer output.
+
+`make check-ce` built all 12 examples and the unfiltered runner in a fresh
+offline SDK. The runner is ARM WinCE PE, subsystem 9, entry RVA 0x1520
+with the alignment thunk. COREDLL and WS2 are its only imported DLLs.
+All 14 Winsock symbols were present in libws2.a and the runner imports.
+None of the examples imported WS2. The existing strict-align compiler
+warning remains. The builtins ordering checks passed.
+
+- Source `6ee4724e85622eeeb2229ccd4c7520839ca6041d50f79c5e7f26fe7aec21f915-dirty`
+- Build `2cfba71fbb69c5032c8e9f80169d67a3873b88bf36ab001c22bd56330d582486`
+- SDK image `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9`
+- Rust 1.100.1 (`20ddd0171`), Cargo 1.100.1, profile `unspecified`
+- Runner SHA-256 `6a78cb9a68b670b2a8caffab254435875ffd98986fe5cce0a85f67bc2d1ae5a2`
+
+### Stage 3.4a verified CERF run
+
+The supplied CERF journal at `target/wince/bin/wt-04778d73/test-results.jsonl`
+reports CE 5.2.1235 platform 3 on the PXA270 Windows Mobile 6 Professional
+profile. The journal profile field is `unspecified`. Device attribution
+follows the supplied run mapping. Its SHA-256 is
+`4123db9f464c376466e17c1b5535c83cd9147b9049aaf5813b1a58074c364e3a`.
+
+Before the Stage 3.4b build, the original manifest, host EXE digest and
+journal identity matched the Stage 3.4a record above. The journal plan
+matched the 140 IDs in order. The analyzer found **126 SDK passes and 14
+matching supervisor self-tests**, 140 confirmed cleanups, zero unexpected
+failures, zero SDK skips and no regressions against CERF run `0446a5c5`.
+All five Stage 3.4a networking cases passed. The journal, host EXE,
+manifest and PE inspection were copied to `target/wince/archive/04778d73/`.
+The physical Stage 3.4a run was deferred. Its TCP cases later passed on the iPAQ in the [final Stage 3.4 build](#stage-34-final-native-verification).
+
+## Stage 3.4b networking
+
+The original unfiltered Stage 3.4b runner contained **136 SDK cases and 14 supervisor self-tests**.
+It retains the 140 Stage 3.4a IDs in order. Each addition runs in a separate
+child with the standard 30-second supervisor deadline, termination and reap.
+The suite uses ephemeral loopback ports and the native name `localhost`.
+It needs no Wi-Fi, external server or LAN. No external DNS or LAN behavior
+has been verified.
+
+| New case | What it checks |
+| --- | --- |
+| `net.resolve.v1` | Numeric IPv4 and IPv6, malformed inputs and native localhost resolution with port preservation |
+| `net.udp.v1` | Datagram boundaries, binary and empty payloads, source address |
+| `net.udp_connected.v1` | Unconnected peer error and connected bidirectional traffic |
+| `net.connect_timeout.v1` | Zero rejection, timed loopback connect and data transfer |
+| `net.tcp_timeout.v1` | TCP option round trips, disabling the send timeout and idle read expiry |
+| `net.tcp_backpressure.v1` | Send timeout against a peer that never reads, capped at 1,024 writes of up to 4 KiB |
+| `net.udp_timeout.v1` | UDP option round trips, disabling the receive timeout and idle receive expiry |
+| `net.nonblocking.v1` | WouldBlock from accept, TCP read and UDP receive, shared mode and return to blocking |
+| `net.options.v1` | TCP_NODELAY, SO_ERROR, SO_BROADCAST and CE IPv4 TTL |
+| `net.clones.v1` | Address-list retry, listener and stream survival, last-close EOF, UDP port retention and rebind |
+
+### API and platform limits
+
+- [ToSocketAddrs](../crates/wince/src/net/addr.rs) accepts socket addresses,
+  IP/port tuples, references, address slices, strings and host/port tuples.
+  Numeric parsing is local. ASCII hostname lookup calls blocking IPv4
+  `getaddrinfo`, copies the addresses, then calls `freeaddrinfo` before
+  Winsock cleanup. No IDNA conversion or DNS deadline. Bind and connect
+  try candidates in order and return the last error. Empty lists yield
+  InvalidInput. IPv6 transport returns Unsupported.
+- [UdpSocket](../crates/wince/src/net/udp.rs) supports bind, connect, send,
+  recv, send_to, recv_from and local/peer addresses. send_to uses only the
+  first result. An empty datagram is valid. An undersized receive buffer
+  can produce WSAEMSGSIZE and discard excess bytes. No multicast APIs.
+- [Socket controls](../crates/wince/src/net/options.rs) include nonblocking
+  mode, take_error and unicast TTL on all three types, TCP stream nodelay
+  and UDP broadcast. The SDK's libws2.a lacks WSADuplicateSocket.
+  try_clone shares one socket through Arc. All owners share options, mode,
+  pending errors, queues and shutdown. Only the last drop closes the socket
+  and releases its startup reference. No independent raw handle is exposed.
+- TCP connect_timeout sets FIONBIO on a private socket, waits on write and
+  exception sets with select when needed, checks SO_ERROR and restores
+  blocking mode before returning. Positive durations round up to microseconds
+  with a signed 32-bit seconds limit. Failed attempts close the socket.
+- The original TCP and UDP read/write timeout implementation used SO_RCVTIMEO and SO_SNDTIMEO. See the [replacement](#stage-34b-socket-option-follow-up). None
+  disables the timeout. Positive durations round up to milliseconds through
+  0xfffffffe. Zero and overflow return InvalidInput. The provider determines
+  effective granularity and support. Unsupported options propagate native
+  errors. A provider ignoring a timeout may trigger the supervisor deadline.
+  Idle receive tests request 250 ms and reject expiry earlier than 100 ms.
+  The TCP send test can fail if the stack absorbs all writes before blocking.
+  UDP send expiry and real network connect expiry are outside loopback coverage.
+- Native codes remain available through raw_os_error. WSAEWOULDBLOCK maps
+  to WouldBlock, WSAETIMEDOUT to TimedOut, WSAENOPROTOOPT to Unsupported,
+  and host-not-found/no-data to NotFound. A select deadline has no OS code.
+
+### Stage 3.4b build evidence
+
+`make test-host` passed formatting, 61 Rust tests (eight networking),
+seven expected type rejections and eight Python tests. The host fixtures
+cover resolver cleanup on success and malformed output, pending connect
+success, deadline, refusal, short option output and final clone cleanup.
+Host resolution uses a fixture. The CE child calls the native resolver.
+
+`make check-ce` built the full runner and 12 examples in a fresh offline
+SDK with the workspace CLI. The [C probe](../tests/winsock.c) verifies
+all 22 signatures and CE constants including IP_TTL 7. Rust and C check
+fd_set (260 bytes), timeval (8) and addrinfo (32) including field offsets.
+All eight additional functions were present in libws2.a and the final PE.
+The ARM WinCE PE has subsystem 9 and entry RVA 0x1520 with the alignment
+thunk. Inspected sendto/recvfrom calls place arguments five and six at SP
+and SP+4. select and socket options use SP for argument five. The sampled
+frames preserve eight-byte alignment. Builtins ordering checks passed.
+The existing strict-align warning and vendor ABI validation limits remain.
+
+The linker pulls only referenced WS2 imports from the archive. None of the
+12 non-networking examples imports WS2. The build checks hello-wince for
+this property. Dynamic dispatch would require a lifetime policy for loaded
+modules and function pointers without changing that result. The full runner
+imports COREDLL and WS2 at load time. An absent ROM export can prevent
+startup before a journal exists. Record any such loader error separately.
+
+- Source `6ee4724e85622eeeb2229ccd4c7520839ca6041d50f79c5e7f26fe7aec21f915-dirty`
+- Build `ec680eaae6f6e39b6a82e71d381044063fba2446e9989b0b7877efcad0bdbdae`
+- SDK image `sha256:8b803c32952927fedc719acad958bb76bfa4553a21f816f3d24e4fb32c80b1f9`
+- Rust 1.100.1 (`20ddd0171`), Cargo 1.100.1, profile `unspecified`
+- Runner SHA-256 `4fc95a77ab98237e3ca8518d0a0971a1a4ab7bd778a0ea24fda0c0156bc6666e`
+
+### Stage 3.4b socket option follow-up
+
+CERF run `0526b80e` on the supplied PXA270 Windows Mobile 6 Professional
+profile (CE 5.2.1235 platform 3, label `unspecified`) matches the original
+build above. `make report` against `04778d73` returned a failing report
+with **132 SDK passes, four SDK failures, 14 matching supervisor self-tests,
+150 confirmed cleanups and zero SDK skips**. No previously passing ID
+regressed. All four failures had a complete fail record, exit 1 and
+WSAENOPROTOOPT (10042). The original
+`target/wince/bin/wt-0526b80e/test-results.jsonl` has SHA-256
+`ea3a6a52889893688640d07d2bd77f47c17814f3cdfb90e58a02494ffee517ae`.
+A copy, the host EXE, manifest, PE inspection and ARM assembly are under
+`target/wince/archive/0526b80e/`.
+
+#### Diagnosis
+
+The old journal contains a raw error per case without a call trace.
+The first positive timeout calls below are reconstructed from the source
+and archived assembly. Each passed 250 ms by pointer with optlen 4.
+A zero duration was rejected in Rust before any socket option call.
+
+| Failed case | First native option request |
+| --- | --- |
+| `net.tcp_timeout.v1` | TCP setsockopt, SOL_SOCKET (0xffff), SO_RCVTIMEO (0x1006) |
+| `net.tcp_backpressure.v1` | TCP setsockopt, SOL_SOCKET (0xffff), SO_SNDTIMEO (0x1005) |
+| `net.udp_timeout.v1` | UDP setsockopt, SOL_SOCKET (0xffff), SO_SNDTIMEO (0x1005) |
+| `net.options.v1` | Starts with TCP_NODELAY. The failing step within this case cannot be recovered from the original journal. |
+
+Microsoft's CE 5.0 [setsockopt](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa450935%28v%3Dmsdn.10%29)
+and [getsockopt](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms890305%28v%3Dmsdn.10%29)
+documentation excludes the native timeout options. Depending on these
+options was an SDK implementation error. The presence of their constants
+in a header does not establish support. The specific CE 5.2 provider
+still needs native verification.
+
+The [Windows Mobile 6 Professional SDK Refresh](https://www.microsoft.com/en-us/download/details.aspx?id=6135)
+winsock2.h and ws2tcpip.h (UNDER_CE branch), Ws2.lib, the bundled CE
+headers and libws2.a agree on the relevant ABI and symbols. Option levels
+and names are 32-bit ints. The set call takes a const byte pointer and
+an int length. The get call takes writable storage and an in/out int pointer.
+The inspected ARM calls pass the fifth argument at SP. Boolean and integer
+storage is four bytes. FIONBIO uses a long command and u_long pointer.
+
+The combined options case still requires every check. It sets and reads
+TCP_NODELAY (6, 1), reads SO_ERROR (0xffff, 0x1007), sets and reads
+SO_BROADCAST (0xffff, 0x20), then sets and reads IP_TTL (0, 7).
+The CE header assigns 4 to IP_MULTICAST_LOOP. Substituting 4 for TTL
+would touch a different setting. No binding mismatch was found. The
+revised failure record names the operation, protocol, level and option
+and preserves the raw code. Unsupported options remain failures.
+
+#### Shared deadlines
+
+The [data path](../crates/wince/src/net/deadline.rs) uses
+[ioctlsocket](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms891129%28v%3Dmsdn.10%29)
+and [select](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa450882%28v%3Dmsdn.10%29).
+A positive timeout or explicit nonblocking request enables FIONBIO before
+publishing the setting. Once enabled on a shared data socket, native
+nonblocking mode stays enabled. Clearing a timeout restores unlimited
+waiting in that direction. Explicit nonblocking mode overrides both
+timeouts and performs one attempt. Listener accept mode and private TCP
+connect setup keep their native controls.
+
+Clones share atomic settings and a single close. Calls sample settings
+at entry. Changing them does not cancel an in-flight call. No lock spans
+I/O. Only WouldBlock from the data operation triggers a readiness wait.
+Each retry rebuilds the descriptor set and deducts elapsed GetTickCount
+time across counter wrap. Timed waits use at most 60 seconds per select.
+A deadline returns TimedOut without an invented OS code. EOF, successful
+partial transfers, zero-byte datagrams and other errors return immediately.
+The deadline applies per scalar call. A multi-call read_exact or write_all
+has no overall deadline. Tick resolution, scheduling and suspend can
+affect elapsed time. UDP send expiry and real network connect expiry
+remain unverified.
+
+The full runner retains all 150 IDs in order and appends
+`net.shared_timeout.v1` for **137 SDK cases and 14 supervisor self-tests**.
+It checks timeout and nonblocking policy across clones, two readers for
+one byte, and reuse after clearing the deadline. The original TCP send
+pressure test now also rejects an immediate timeout. The existing
+supervisor deadline and cleanup rules still apply.
+
+#### Revised build and manual verification
+
+`make test-host` passed formatting, 64 Rust tests, seven expected type
+rejections and eight Python tests. Scripted host cases cover stale
+readiness, counter wrap, separate budgets, failed mode setup, nonblocking
+precedence, unlimited waiting and select failure. `make check-ce` built
+all 12 examples and the runner with Rust/Cargo 1.100.1, the source revision
+and SDK image recorded above. The ARM WinCE PE uses subsystem 9 and entry
+RVA 0x1540 with the alignment thunk. All 22 WS2 imports and COREDLL
+GetTickCount are present. The builtins ordering checks passed. The pinned
+strict-align warning remains.
+
+- Build `fc243100526920419703c3b4e0de37438892807b78315fdd944c0ffbd8402af1`
+- Runner SHA-256 `3027d7cbc3b1cc48763d2d3a9e17ea5c0682a1e2221d2ebec55124031e6b98ad`
+
+CERF verified the timeout revision in run `055c4911`. The
+[UDP TTL capability record](#stage-34b-udp-ttl-capability) describes
+its one remaining failure.
+
+### Stage 3.4b UDP TTL capability
+
+CERF run `055c4911` on Windows Mobile 6 Professional (CE 5.2.1235
+platform 3) matches the timeout revision above. The journal confirms
+136 of 137 SDK passes, 14 matching supervisor self-tests, 151 confirmed
+cleanups and zero skips. All three timeout failures from `0526b80e` and
+the new shared timeout case passed. The sole failure was
+`net.options.v1` at UDP `setsockopt(IPPROTO_IP=0, IP_TTL=7, 37)`.
+The call returned `WSAENOPROTOOPT` (10042), mapped to `Unsupported`.
+TCP_NODELAY, SO_ERROR and SO_BROADCAST checks completed before that call.
+The run did not reach the TTL getter.
+
+The original journal is at `target/wince/bin/wt-055c4911/test-results.jsonl`
+with SHA-256 `5d0655d76ba9b92b880649adef9b0e4d7a9b1ac6d86e736ae90ec0536eaecd65`.
+The journal, EXE, manifest and PE inspection are also under
+`target/wince/archive/055c4911/`.
+
+The Windows Mobile 6 Professional SDK's `UNDER_CE` definitions and the
+bundled CE header check agree on `IPPROTO_IP=0` and `IP_TTL=7`.
+The option buffer holds one 32-bit integer in native byte order.
+The ARM call supplies its pointer and an `int` length of four to
+`setsockopt`. The getter uses a writable four-byte buffer and an
+in/out `int` length pointer. These match the CE signatures and
+the linked WS2 imports. The CE documentation defines 10042 as an
+unknown or unsupported option for the socket or provider. The
+observed limitation is scoped to the UDP setter on this ROM.
+[CE setsockopt](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa450935%28v%3Dmsdn.10%29) ·
+[Windows Mobile 6 Professional SDK](https://www.microsoft.com/en-us/download/details.aspx?id=6135)
+
+The revised runner retains all 151 IDs. `net.options.v1` requires the
+TCP_NODELAY, SO_ERROR and SO_BROADCAST checks on every run. It verifies
+that an invalid TTL returns `InvalidInput` and probes the valid UDP
+setter. A successful set requires readback of 37. A rejected set
+must return both `Unsupported` and raw code 10042. A readable TTL must
+retain its original value after the rejected set. If the getter is
+also unavailable, it must consistently return the same exact error.
+Other errors and inconsistent readback fail the case.
+
+A completed capability check records the observed path in the journal's
+`finish.diagnostic` field. The case counts as a pass with confirmed
+cleanup and exit zero. The native capability error appears in the
+diagnostic text, with the terminal OS error field reserved for failures.
+The public TTL wrappers continue to forward provider results.
+
+Formatting, 66 Rust tests, seven expected type rejections and eight
+Python tests passed. The host fixtures exercise supported TTL, exact
+unsupported errors, changed values after rejection and rejected success
+records. The runner and all 12 examples built and linked with the pinned
+Rust/Cargo 1.100.1 SDK. PE entry, subsystem and Winsock imports passed
+inspection. The existing strict-align warning remains.
+
+- Build `11f5208d241b2d55e9540dff617f533abae0285e6765557c1d4470aae65eb757`
+- Runner SHA-256 `b02a1b6309503ea38f96b8b554bd1ef43c503436dd9e6f97fdfb97af64319c08`
+
+### Stage 3.4 final native verification
+
+| Profile | Reported platform | Run | Journal SHA-256 |
+| --- | --- | --- | --- |
+| CERF, PXA270, Windows Mobile 6 Professional | CE 5.2.1235 platform 3 | `05661515` | `990a6239fee2525e8dc5fd99a3c33c7ae5c4c62d3ccfcd1860fe582e35301ae4` |
+| Physical HP iPAQ 214, PXA310, Windows Mobile 6 Classic | CE 5.2.1711 platform 3 | `0013b636` | `915ed386a1af2f8d66c59a7b8a2cd8a10fe151149013b4ceb11c9bf35abf8c5f` |
+
+Both journals match the final build above, including the source revision,
+SDK image, Rust version and ARMv5TE architecture. The build identifier
+was recomputed from the source inputs. The host EXE and the mounted iPAQ
+copy at `/Volumes/IPAQ/Sandbox/wince-test.exe` match the manifest SHA-256.
+The physical journal also matches the card and ZIP copies. CERF identifies
+the build through the journal and matching host artifact. Both journals
+label the profile `unspecified`. Device attribution follows the supplied
+run mapping and reported OS builds.
+
+Each journal contains all 151 registered IDs in order, matching starts and
+finishes, 137 SDK passes, 14 matching supervisor self-tests, 151 confirmed
+cleanups, zero unexpected failures and zero SDK skips. The deliberate
+supervisor skip fixture matched. The analyzer found no regressions against
+CERF runs `055c4911`, `04778d73` and `0446a5c5`, or physical runs
+`0010c909` and `000e3427`. The original reports remain under
+`target/wince/bin/wt-<run>/`. The final journals, EXE, manifest and PE
+inspection are also archived under `target/wince/archive/<run>/`.
+
+The runs exercise IPv4 TCP and UDP over loopback, native localhost
+resolution, nonblocking I/O and socket options. TCP and UDP read/write
+timeouts use nonblocking attempts and readiness waits. Concurrent clones
+share one socket and its settings. Each operation samples its timeout
+policy at entry, and retries after a readiness race use the remaining
+budget. The shared-reader timeout and last-owner cleanup cases passed.
+
+Both ROMs returned `WSAENOPROTOOPT` (10042) for the UDP `IP_TTL` getter
+and setter. The capability diagnostic appears in `net.options.v1`, which
+also verified `TCP_NODELAY`, `SO_ERROR` and `SO_BROADCAST`. The TTL API
+forwards the provider error. The result is specific to the tested UDP
+operations and ROMs.
+
+IPv6 remains limited to address representation and parsing. External DNS,
+LAN connectivity, UDP send timeout expiry, and connection deadline expiry
+against a remote peer remain unverified. Timing across suspend remains
+unverified.

@@ -134,6 +134,28 @@ The original inventory below retains the audit baseline. See the
 [Stage 3.3 verification record](compatibility.md#stage-33-verified-native-runs)
 and the [current inventory](../tests/inventory.json).
 
+### Stage 3.4a follow-up
+
+The original missing networking entry below now has a partial implementation.
+[Networking and TCP](compatibility.md#stage-34a-networking-and-tcp) records
+the Winsock header, import and ARM checks. CERF run `04778d73` passed
+126 SDK cases, including all five networking cases, and matched 14
+supervisor self-tests. The Stage 3.4a physical run was deferred.
+
+### Stage 3.4b follow-up
+
+[Networking](compatibility.md#stage-34b-networking) adds IPv4 UDP, host
+lookup, shared clones, nonblocking mode, socket options and timeouts.
+CERF run `0526b80e` passed 132 SDK cases and matched 14 self-tests.
+Four cases returned 10042. CE 5.0 explicitly excludes native receive and
+send timeout setters. The [socket option follow-up](compatibility.md#stage-34b-socket-option-follow-up)
+uses readiness deadlines and keeps strict native option checks.
+The final CERF and iPAQ runs each passed 137 SDK cases and matched 14
+supervisor self-tests. Both verified that UDP IP_TTL get and set return
+WSAENOPROTOOPT. TCP_NODELAY, SO_ERROR and SO_BROADCAST passed.
+IPv6 transport remains unsupported. External DNS and LAN connectivity
+remain unverified. [Final native verification](compatibility.md#stage-34-final-native-verification)
+
 ## Build and architecture
 
 ### Source map

@@ -69,6 +69,33 @@ For a new workspace application, follow [the example manifest](examples/hello/Ca
 Use a unique package name under `examples/`, disable automatic binaries,
 and declare `src/main.rs` as a `staticlib`. The entry macro expects `fn main()`.
 
+### Networking
+
+[Stage 3.4b](docs/compatibility.md#stage-34b-networking) supports IPv4 TCP
+and UDP, native hostname lookup, nonblocking I/O, timeouts and shared socket
+clones. TCP and UDP read/write timeouts use nonblocking I/O and select on CE. Native socket options can return Unsupported on a particular ROM. IPv6 is available for address manipulation only. For example, inside
+a function returning `wince::io::Result<()>` you can exchange a datagram
+without an external connection.
+
+```rust
+use wince::net::{Ipv4Addr, UdpSocket};
+
+let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+let sender = UdpSocket::bind("127.0.0.1:0")?;
+sender.send_to(b"hello", receiver.local_addr()?)?;
+let mut buf = [0; 16];
+let (n, from) = receiver.recv_from(&mut buf)?;
+assert_eq!(&buf[..n], b"hello");
+assert_eq!(from, sender.local_addr()?);
+```
+
+Apps using sockets require the updated `cargo-wince` linker and the ROM's
+`WS2.dll`. The 12 non-networking examples have no WS2 import.
+With an older SDK image, build the workspace CLI inside the
+SDK with the host linker selected above and run
+`target/release/cargo-wince build -p <package> --release`.
+The compatibility targets already build this CLI.
+
 ### Compatibility testing
 
 From the host checkout with the SDK image and Python 3.9+ available, run
@@ -278,7 +305,8 @@ CERF and Windows CE system images are distributed separately from the SDK.
 - A panic requests whole-process termination with code 101. No unwinding or recovery. Verify exit behavior on each ROM.
 - `DirEntry::file_name` returns `OsString`. Use the lossless path accessors for arbitrary native names. Append uses separate seek and write calls. See the [application contract](docs/compatibility.md#application-contract).
 - Process support lacks output capture. Termination and timed waits have been exercised on the two reference ROM builds.
-- Networking, a general UI toolkit, and resource packaging are pending.
+- Stage 3.4 passed on CERF and the HP iPAQ 214 with 137 SDK passes and 14 matching supervisor self-tests each. Both ROMs reject UDP IP_TTL get and set with WSAENOPROTOOPT. IPv6 support covers address representation. External DNS and LAN connectivity remain unverified. [Native verification](docs/compatibility.md#stage-34-final-native-verification)
+- A general UI toolkit and resource packaging are pending.
 - Compatibility with other devices and Windows CE versions remains unverified.
 
 ## Acknowledgements
