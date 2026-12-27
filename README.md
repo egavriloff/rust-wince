@@ -69,6 +69,59 @@ For a new workspace application, follow [the example manifest](examples/hello/Ca
 Use a unique package name under `examples/`, disable automatic binaries,
 and declare `src/main.rs` as a `staticlib`. The entry macro expects `fn main()`.
 
+### Host checks and editor setup
+
+Open the repository root in Zed or another rust-analyzer editor. Keep Cargo on
+the default host target and leave procedural macro expansion and check on save
+enabled. Run these commands from the checkout with a local Rust toolchain.
+
+```sh
+cargo check --offline --locked --workspace
+cargo check --offline --locked --workspace --all-targets
+cargo test --offline --locked --workspace
+```
+
+The runner and examples share sources across Cargo package roots using
+`#[path]`. Set rust-analyzer to index the normal library configuration so
+navigation in the runner follows its SDK imports. Add the **absolute** path to
+this checkout's `crates/wince/src` as a shared source directory so those
+modules resolve. In Zed, merge the following into the checkout's local
+`.zed/settings.json` and restart the language server.
+
+```json
+{
+  "lsp": {
+    "rust-analyzer": {
+      "initialization_options": {
+        "cfg": { "setTest": false },
+        "check": { "allTargets": true },
+        "vfs": { "extraIncludes": ["/absolute/path/to/rust-wince/crates/wince/src"] }
+      }
+    }
+  }
+}
+```
+
+Other clients can set the same options under `rust-analyzer` in their workspace
+settings. Test-only modules appear inactive in the library view. Cargo
+check-on-save still diagnoses them through `--all-targets`.
+[rust-analyzer configuration](https://rust-analyzer.github.io/book/configuration.html)
+
+Host checks cover the SDK and the platform-independent Rust in CE packages.
+Use the pinned SDK for ARM-only code, including the entry and callback
+assembly, stack-alignment probes and 32-bit layout assertions. Inside the
+SDK, with the host linker selected as above, this checks the target libraries
+without changing the workspace default target.
+
+```sh
+RUSTFLAGS="--sysroot ${WINCE_RUST_SYSROOT} -C target-feature=+strict-align" \
+    cargo check --offline --locked --workspace --lib --target armv5te-unknown-linux-gnueabi
+```
+
+Run `make check-ce` from the host for release code generation, linking and
+PE inspection. Run the compatibility executable on CE when runtime evidence is
+needed.
+
 ### Networking
 
 [Stage 3.4b](docs/compatibility.md#stage-34b-networking) supports IPv4 TCP

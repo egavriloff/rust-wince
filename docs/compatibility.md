@@ -1354,3 +1354,22 @@ and socket policy cases. Exception filter null handling was tested directly.
 OS exception delivery and general vendor ABI guarantees still require
 separate evidence. The atomic runs sampled concurrency on these profiles.
 The full-fence contract for the ROM interlocked implementation remains open.
+
+## Host Cargo check and IDE follow-up
+
+The host check and editor changes were verified in the working tree based on
+revision `9db52faebb39be713c8aa978acaa0bb1b2d0e49b083e434883d86eb726f828a5`.
+Workspace and all-targets checks passed on macOS, along with formatting,
+69 Rust tests, eight Python tests and seven expected type rejections.
+
+The isolated ARM build used the Stage 3.5 SDK image and Rust/Cargo 1.100.1.
+All 12 example EXEs matched their Stage 3.5 hashes. The rebuilt runner
+(SHA-256 `f11d583e86b52cbf69e449be4657faab44d270da47fd8768db7f7bbf8aef281f`)
+retained the same 158 case IDs in order. Its executable code and imports
+matched Stage 3.5 byte for byte, including the entry and callback code.
+The binary differences were limited to build identity, diagnostic source
+locations and the PE checksum.
+
+The rebuilt runner was not executed on CERF or the physical HP iPAQ 214.
+The [Stage 3.5 verified native runs](#stage-35-verified-native-runs) remain
+the runtime evidence for both profiles.
