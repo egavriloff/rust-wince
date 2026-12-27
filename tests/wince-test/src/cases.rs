@@ -66,12 +66,14 @@ mod concurrency;
 mod expansion;
 #[path = "file_cases.rs"]
 mod file_cases;
+#[path = "net_cases.rs"]
+mod net_cases;
 
 pub struct Case {
     pub id: &'static str,
     pub ms: u32,
     pub expected: &'static str,
-    pub test: fn(&str) -> Result<()>,
+    pub test: fn(&str) -> Result<&'static str>,
 }
 impl Case {
     pub fn module(&self) -> &'static str {
@@ -80,13 +82,24 @@ impl Case {
 }
 
 macro_rules! case {
-    ($id:literal,$ms:literal,$outcome:literal,$test:expr) => {
+    ($id:literal,$ms:literal,$outcome:literal,with_note $test:expr) => {
         Case {
             id: $id,
             ms: $ms,
             expected: $outcome,
             test: $test,
         }
+    };
+    ($id:literal,$ms:literal,$outcome:literal,$test:expr) => {
+        case!(
+            $id,
+            $ms,
+            $outcome,
+            with_note | dir | {
+                let result: Result<()> = ($test)(dir);
+                result.map(|()| "")
+            }
+        )
     };
     ($id:literal,|$dir:ident| $body:expr) => {
         case!($id, 30000, "pass", |$dir| $body)
@@ -299,6 +312,39 @@ pub static CASES: &[Case] = &[
     case!("collections.hashing.v1", collections_cases::hashing()),
     case!("env.os.v1", os_args()?),
     case!("process.wide.v1", wide_process()?),
+    case!("net.addresses.v1", net_cases::addresses()),
+    case!("net.lifecycle.v1", net_cases::lifecycle()?),
+    case!("net.transfer.v1", net_cases::transfer()?),
+    case!("net.half_close.v1", net_cases::half_close()?),
+    case!("net.errors.v1", net_cases::errors()?),
+    case!("net.resolve.v1", net_cases::resolve()?),
+    case!("net.udp.v1", net_cases::udp()?),
+    case!("net.udp_connected.v1", net_cases::udp_connected()?),
+    case!("net.connect_timeout.v1", net_cases::connect_timeout()?),
+    case!(
+        "net.tcp_timeout.v1",
+        net_cases::report(net_cases::tcp_timeout())
+    ),
+    case!(
+        "net.tcp_backpressure.v1",
+        net_cases::report(net_cases::tcp_backpressure())
+    ),
+    case!(
+        "net.udp_timeout.v1",
+        net_cases::report(net_cases::udp_timeout())
+    ),
+    case!("net.nonblocking.v1", net_cases::nonblocking()?),
+    case!(
+        "net.options.v1",
+        30000,
+        "pass",
+        with_note | _ | Ok(net_cases::report(net_cases::options()))
+    ),
+    case!("net.clones.v1", net_cases::clones()?),
+    case!(
+        "net.shared_timeout.v1",
+        net_cases::report(net_cases::shared_timeout())
+    ),
 ];
 
 fn allocation() {

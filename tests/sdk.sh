@@ -7,6 +7,10 @@ export "CARGO_TARGET_$(echo "$host" | tr '[:lower:]-' '[:upper:]_')_LINKER=clang
 [[ $(rustc -V) == "rustc 1.100.1 "* && $(cargo -V) == "cargo 1.100.1 "* ]]
 cd /workspace
 cp -R /source/{crates,examples,tests,Cargo.toml,Cargo.lock,rustfmt.toml} .
+# CE PASCAL expands to stdcall, ignored by Clang on ARM (base ARM PCS).
+clang-16 -target armv5te-unknown-linux-gnueabi -fshort-wchar -Wno-ignored-attributes \
+    -D_WIN32_WCE=0x502 -D_WIN32 -D__MINGW32__ -DARM -DUNICODE \
+    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c
 if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
     unset WINCE_DEFAULT_ARGS
@@ -68,8 +72,15 @@ for exe in target/wince/bin/*.exe; do
     grep -Eq 'bic[[:space:]]+(r12|ip), r4, #7' "${out%.txt}.entry.txt"
     grep -Eq 'mov[[:space:]]+sp, (r12|ip)' "${out%.txt}.entry.txt"
     grep -qi 'DLL Name: COREDLL.dll' "$out"
+    if [[ $exe == */hello-wince.exe ]] && grep -qi 'DLL Name: WS2.dll' "$out"; then
+        echo "Unexpected Winsock dependency in hello-wince" >&2
+        exit 1
+    fi
 done
-for name in TlsCall TlsGetValue TlsSetValue CreateThread CreateProcessW TerminateProcess WaitForSingleObject GetExitCodeProcess FlushFileBuffers InterlockedCompareExchange InterlockedExchange; do
+grep -qi 'DLL Name: WS2.dll' "$audit/wince-test.exe.txt"
+for name in WSAStartup WSACleanup WSAGetLastError socket closesocket bind listen accept connect recv send shutdown getsockname getpeername \
+    getaddrinfo freeaddrinfo sendto recvfrom select ioctlsocket getsockopt setsockopt \
+    TlsCall TlsGetValue TlsSetValue CreateThread CreateProcessW TerminateProcess WaitForSingleObject GetExitCodeProcess FlushFileBuffers InterlockedCompareExchange InterlockedExchange; do
     grep -wq "$name" "$audit/wince-test.exe.txt"
 done
 {

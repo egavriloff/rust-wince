@@ -163,6 +163,13 @@ pub mod env;
 #[path = "../../../crates/wince/src/hash.rs"]
 pub mod hash;
 #[cfg(test)]
+#[path = "../../../crates/wince/src/net/mod.rs"]
+pub mod net;
+#[cfg(test)]
+mod net_cases;
+#[cfg(test)]
+mod net_host;
+#[cfg(test)]
 #[path = "../../../crates/wince/src/process/mod.rs"]
 pub mod process;
 #[cfg(test)]

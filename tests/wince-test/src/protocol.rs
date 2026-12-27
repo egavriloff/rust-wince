@@ -109,7 +109,7 @@ pub fn decode<'a>(attempt: Attempt<'_>, data: &'a [u8]) -> Evidence<'a> {
     }
     evidence.diagnostic = message;
     evidence.record = match kind {
-        "pass" if message.is_empty() && code == "-" => "pass",
+        "pass" if code == "-" => "pass",
         "fail" => "fail",
         "crash" if evidence.os_error.is_some() && !message.is_empty() => "crash",
         "panic" if !message.is_empty() => "panic",
@@ -254,6 +254,24 @@ mod tests {
             decode(CASE, good.as_bytes()).outcome(Some(1)),
             "abnormal_exit"
         );
+    }
+
+    #[test]
+    fn success_diagnostic_requires_complete_record_and_zero_exit() {
+        let data = format!(
+            "{}pass - UDP IP_TTL setter unsupported (10042)\n",
+            CASE.header()
+        );
+        let evidence = decode(CASE, data.as_bytes());
+        assert_eq!(evidence.diagnostic, "UDP IP_TTL setter unsupported (10042)");
+        assert_eq!(evidence.outcome(Some(0)), "pass");
+        assert_ne!(evidence.outcome(Some(1)), "pass");
+        assert_ne!(
+            decode(CASE, &data.as_bytes()[..data.len() - 1]).outcome(Some(0)),
+            "pass"
+        );
+        let bad = data.replace("pass -", "pass 10042");
+        assert_ne!(decode(CASE, bad.as_bytes()).outcome(Some(0)), "pass");
     }
 
     #[test]

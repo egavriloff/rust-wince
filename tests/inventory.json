@@ -827,13 +827,64 @@
     },
     {
       "family": "net",
-      "implementation": "missing",
-      "scope": "No socket layer, DNS, ToSocketAddrs, TcpListener, TcpStream, UdpSocket or incoming iterator. Portable address parsing and address types exist in core::net. Verify Winsock availability separately.",
-      "tests": [],
+      "implementation": "partially_implemented",
+      "scope": "core::net addresses, ToSocketAddrs and ASCII IPv4 getaddrinfo. IPv4 TCP and UDP with shared clones, nonblocking mode, shared select-based read/write timeouts, TCP connect_timeout, provider-dependent TTL, take_error, nodelay and broadcast. IPv6 representation only. No multicast or independent native handle duplication.",
+      "tests": [
+        "net.addresses.v1",
+        "net.lifecycle.v1",
+        "net.transfer.v1",
+        "net.half_close.v1",
+        "net.errors.v1",
+        "net.resolve.v1",
+        "net.udp.v1",
+        "net.udp_connected.v1",
+        "net.connect_timeout.v1",
+        "net.tcp_timeout.v1",
+        "net.tcp_backpressure.v1",
+        "net.udp_timeout.v1",
+        "net.nonblocking.v1",
+        "net.options.v1",
+        "net.clones.v1",
+        "net.shared_timeout.v1"
+      ],
       "verification": {
         "audit": "—",
-        "cerf": "uncovered",
-        "ipaq": "uncovered"
+        "cerf": "matched",
+        "ipaq": "matched",
+        "stage_34_final": {
+          "build": "11f5208d241b2d55e9540dff617f533abae0285e6765557c1d4470aae65eb757",
+          "cerf": "target/wince/bin/wt-05661515/test-results.jsonl",
+          "ipaq": "target/wince/bin/wt-0013b636/test-results.jsonl",
+          "limitation": "Both ROMs reject UDP IP_TTL get and set with WSAENOPROTOOPT (10042). The case verifies this behavior.",
+          "evidence": "docs/compatibility.md#stage-34-final-native-verification"
+        },
+        "stage_34b_timeout_revision": {
+          "cerf": "15 of 16 networking cases passed",
+          "run": "055c4911",
+          "platform": "CE 5.2.1235 platform 3",
+          "report": "target/wince/bin/wt-055c4911/test-results.jsonl",
+          "failed": ["net.options.v1"],
+          "limitation": "UDP setsockopt(IPPROTO_IP=0, IP_TTL=7) returned WSAENOPROTOOPT (10042).",
+          "evidence": "docs/compatibility.md#stage-34b-udp-ttl-capability"
+        },
+        "stage_34b_initial": {
+          "cerf": "four failures",
+          "run": "0526b80e",
+          "platform": "CE 5.2.1235 platform 3",
+          "report": "target/wince/bin/wt-0526b80e/test-results.jsonl",
+          "evidence": "docs/compatibility.md#stage-34b-socket-option-follow-up",
+          "failed": ["net.tcp_timeout.v1", "net.tcp_backpressure.v1", "net.udp_timeout.v1", "net.options.v1"],
+          "scope": "First 15 networking IDs. The shared timeout case was added later."
+        },
+        "stage_34a": {
+          "cerf": "matched",
+          "scope": "First five net cases through net.errors.v1 only",
+          "run": "04778d73",
+          "platform": "CE 5.2.1235 platform 3",
+          "report": "target/wince/bin/wt-04778d73/test-results.jsonl",
+          "evidence": "docs/compatibility.md#stage-34a-verified-cerf-run",
+          "ipaq": "deferred"
+        }
       }
     },
     {

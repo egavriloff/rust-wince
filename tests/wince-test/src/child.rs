@@ -75,6 +75,10 @@ fn finish(kind: &str, code: u32, error: Option<u32>, msg: fmt::Arguments<'_>) ->
     })
 }
 
+pub fn io_failure(error: wince::io::Error, detail: fmt::Arguments<'_>) -> ! {
+    finish("fail", 1, error.raw_os_error().map(|n| n as u32), detail)
+}
+
 #[track_caller]
 pub fn fail(message: &str) -> ! {
     finish(
@@ -158,15 +162,11 @@ pub fn run(attempt: Attempt<'_>) -> ! {
     {
         infrastructure(e.raw_os_error().map(|n| n as u32), "scratch cleanup");
     }
-    if let Err(e) = result {
-        finish(
-            "fail",
-            1,
-            e.raw_os_error().map(|n| n as u32),
-            format_args!("{e}"),
-        )
-    }
-    finish("pass", 0, None, format_args!(""))
+    let note = match result {
+        Ok(note) => note,
+        Err(e) => io_failure(e, format_args!("{e}")),
+    };
+    finish("pass", 0, None, format_args!("{note}"))
 }
 
 pub fn wrong_exit() -> ! {
