@@ -10,7 +10,7 @@ cp -R /source/{crates,examples,tests,Cargo.toml,Cargo.lock,rustfmt.toml} .
 # CE PASCAL expands to stdcall, ignored by Clang on ARM (base ARM PCS).
 clang-16 -target armv5te-unknown-linux-gnueabi -fshort-wchar -Wno-ignored-attributes \
     -D_WIN32_WCE=0x502 -D_WIN32 -D__MINGW32__ -DARM -DUNICODE \
-    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c
+    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c
 if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
     unset WINCE_DEFAULT_ARGS
@@ -39,15 +39,30 @@ if grep ' U ' "$audit/undefined.txt" | grep -Ev ' Interlocked(Compare)?Exchange$
     echo "Unexpected builtins dependency" >&2
     exit 1
 fi
-for helper in val_compare_and_swap_1 val_compare_and_swap_2 val_compare_and_swap_4 lock_test_and_set_4 synchronize; do
+# Pinned helper shapes. Verify both branch destinations, not just the
+# number of relocations. A mismatch has a separate fenced return block.
+for helper in val_compare_and_swap_{1,2,4} lock_test_and_set_{2,4} \
+              fetch_and_add_{1,4} fetch_and_sub_4 synchronize; do
     sed -n "/___sync_$helper>:/,/^$/p" "$audit/builtins.txt" > "$audit/$helper.txt"
-    count=$(grep -c 'ARM_26.*InterlockedExchange$' "$audit/$helper.txt")
-    if [[ $helper == synchronize ]]; then
-        test "$count" -ge 1
-    else
-        if [[ $helper == val_compare* ]]; then test "$count" -ge 3; else test "$count" -ge 2; fi
-        grep -q 'ARM_26.*InterlockedCompareExchange$' "$audit/$helper.txt"
-    fi
+    awk -v helper="$helper" '
+        $3 == "ldr" { load = $1; read_at = NR }
+        $3 == "bne" && !cas { mismatch = $4 ":" }
+        $3 == "bne" && cas { retry = $4 ":" }
+        $2 == "ARM_26" && $3 == "InterlockedCompareExchange" { cas = NR }
+        $2 == "ARM_26" && $3 == "InterlockedExchange" { barrier[++n] = NR }
+        $3 == "pop" && /pc}/ { ret[++r] = NR }
+        $1 == mismatch && mismatch { target = NR }
+        END {
+            if (helper == "synchronize")
+                exit !(n == 1 && r == 1 && barrier[1] < ret[1])
+            if (!load || retry != load || !(barrier[1] < read_at && read_at < cas &&
+                    cas < barrier[2] && barrier[2] < ret[1])) exit 1
+            if (helper ~ /^val_compare/)
+                exit !(n == 3 && r == 2 && ret[1] < target &&
+                    target < barrier[3] && barrier[3] < ret[2])
+            exit !(n == 2 && r == 1 && !mismatch)
+        }
+    ' "$audit/$helper.txt" || { echo "Unexpected ARM atomic paths: $helper" >&2; exit 1; }
 done
 if [[ $1 == check-ce ]]; then
     for dir in examples/*; do
@@ -55,6 +70,36 @@ if [[ $1 == check-ce ]]; then
     done
 fi
 cargo wince build -p wince-test --release
+# Inspect the actual linked instructions, before stripping local names.
+# Reject prologue/epilogue drift in every selected instance, including r9.
+check_callbacks() {
+    local package=$1
+    shift
+    local output="$audit/$package.callbacks.txt"
+    "$cross-objdump" -d "target/wince/build/$package/program.exe" |
+        awk '/^[0-9a-f]+ <.*(10trampoline|11window_proc|9exception|3abi(3wnd|4echo|6worker))[^>]*>:/ && !/_body/ { show=1 }
+             show {print}
+             /^$/ {show=0}' > "$output"
+    for name in "$@"; do grep -q "<.*$name.*>:" "$output"; done
+    awk '
+        BEGIN { split("e1a0c00d e92d4ff0 e1a0400d e3c45007 e1a0d005 e92d5000 bl e1a0d004 e8bd4ff0 e12fff1e", ins) }
+        />:$/ { i=0; next }
+        NF == 0 { if (i != 10) exit 1; next }
+        { i++; if (i == 7 ? $3 != "bl" : $2 != ins[i]) exit 1 }
+        END { if (i != 10) exit 1 }
+    ' "$output" || { echo "Unexpected ARM callback in $package" >&2; exit 1; }
+}
+check_callbacks wince-test 10trampoline 9exception 3abi3wnd 3abi4echo 3abi6worker
+if [[ $1 == check-ce ]]; then check_callbacks dialog-wince 11window_proc; fi
+"$cross-objdump" -d target/wince/build/wince-test/program.exe |
+    sed -n '/3abi6invoke>:/,/^$/p; /3abi12checked_send>:/,/^$/p' > "$audit/abi-callers.txt"
+# Thumb bx pc and nop, decoded as a single word by the ARM disassembler.
+thumb=$(awk '$2 == "46c04778" { sub(/:$/, "", $1); print $1 }' "$audit/abi-callers.txt")
+test -n "$thumb"
+"$cross-objdump" -d -M force-thumb --start-address="0x$thumb" --stop-address="$((16#$thumb + 4))" \
+    target/wince/build/wince-test/program.exe > "$audit/abi-thumb.txt"
+grep -Eq 'bx[[:space:]]+pc' "$audit/abi-thumb.txt"
+grep -q 'bl.*<SendMessageW>' "$audit/abi-callers.txt"
 for exe in target/wince/bin/*.exe; do
     test -s "$exe"
     out="$audit/$(basename "$exe").txt"
@@ -79,6 +124,7 @@ for exe in target/wince/bin/*.exe; do
 done
 grep -qi 'DLL Name: WS2.dll' "$audit/wince-test.exe.txt"
 for name in WSAStartup WSACleanup WSAGetLastError socket closesocket bind listen accept connect recv send shutdown getsockname getpeername \
+    GetExitCodeThread SendMessageW CreateWindowExW RegisterClassW UnregisterClassW DefWindowProcW DestroyWindow \
     getaddrinfo freeaddrinfo sendto recvfrom select ioctlsocket getsockopt setsockopt \
     TlsCall TlsGetValue TlsSetValue CreateThread CreateProcessW TerminateProcess WaitForSingleObject GetExitCodeProcess FlushFileBuffers InterlockedCompareExchange InterlockedExchange; do
     grep -wq "$name" "$audit/wince-test.exe.txt"

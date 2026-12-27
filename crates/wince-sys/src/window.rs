@@ -60,6 +60,9 @@ const _: () = {
     assert!(core::mem::size_of::<RECT>() == 16);
     assert!(core::mem::size_of::<MSG>() == 28);
     assert!(core::mem::size_of::<WNDCLASSW>() == 40);
+    assert!(core::mem::align_of::<WNDCLASSW>() == 4);
+    assert!(core::mem::offset_of!(WNDCLASSW, lpfnWndProc) == 4);
+    assert!(core::mem::offset_of!(WNDCLASSW, lpszClassName) == 36);
 };
 
 pub const WS_BORDER: DWORD = 0x00800000;

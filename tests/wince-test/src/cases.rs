@@ -58,6 +58,8 @@ mod time;
 #[path = "../../../examples/ffi/src/checks.rs"]
 mod wide;
 
+#[path = "abi.rs"]
+mod abi;
 #[path = "collections_cases.rs"]
 mod collections_cases;
 #[path = "concurrency.rs"]
@@ -345,6 +347,23 @@ pub static CASES: &[Case] = &[
         "net.shared_timeout.v1",
         net_cases::report(net_cases::shared_timeout())
     ),
+    case!("abi.registers.v1", abi::registers()),
+    case!(
+        "abi.worker.v1",
+        30000,
+        "pass",
+        with_note | _ | abi::thread_entry()
+    ),
+    case!(
+        "abi.window.v1",
+        30000,
+        "pass",
+        with_note | _ | abi::dispatch()
+    ),
+    case!("atomic.fence_publication.v1", fence_publication()),
+    case!("atomic.contended_lanes.v1", contended_lanes()),
+    case!("ffi.push_once.v1", expansion::push_once()),
+    case!("net.policy_race.v1", net_cases::policy_race()?),
 ];
 
 fn allocation() {
@@ -842,4 +861,63 @@ fn wide_process() -> Result<()> {
         assert_eq!(status.code(), Some(-17));
     }
     Ok(())
+}
+
+// Relaxed payload words keep a failed publication observable without
+// introducing a data race. Acknowledgement prevents overwriting a round.
+fn fence_publication() {
+    let pair = Arc::new((AtomicU32::new(0), AtomicU32::new(0)));
+    let reader = pair.clone();
+    let worker = thread::spawn(move || {
+        for i in 1..=512u32 {
+            while reader.0.load(Relaxed) != i {
+                thread::yield_now();
+            }
+            fence(Acquire);
+            assert_eq!(reader.1.load(Relaxed), !i);
+            reader.0.store(0, Release);
+        }
+    });
+    for i in 1..=512u32 {
+        while pair.0.load(Acquire) != 0 {
+            thread::yield_now();
+        }
+        pair.1.store(!i, Relaxed);
+        fence(Release);
+        pair.0.store(i, Relaxed);
+    }
+    worker.join().unwrap();
+}
+
+fn contended_lanes() {
+    #[repr(C, align(4))]
+    struct Word(AtomicU8, AtomicU8, AtomicU16);
+    let word = Arc::new(Word(
+        AtomicU8::new(0),
+        AtomicU8::new(0x5a),
+        AtomicU16::new(0),
+    ));
+    let start = Arc::new(wince::sync::Barrier::new(2));
+    let ready = start.clone();
+    let other = word.clone();
+    let worker = thread::spawn(move || {
+        ready.wait();
+        for i in 0..1023u16 {
+            assert_eq!(other.2.compare_exchange(i, i + 1, AcqRel, Acquire), Ok(i));
+            if i % 8 == 0 {
+                thread::yield_now()
+            }
+        }
+    });
+    start.wait();
+    for i in 0..1023u16 {
+        assert_eq!(word.0.fetch_add(1, SeqCst), i as u8);
+        if i % 8 == 0 {
+            thread::yield_now()
+        }
+    }
+    worker.join().unwrap();
+    assert_eq!(word.0.load(Acquire), 255);
+    assert_eq!(word.1.load(Acquire), 0x5a);
+    assert_eq!(word.2.load(Acquire), 1023);
 }

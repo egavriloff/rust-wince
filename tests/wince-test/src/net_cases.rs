@@ -592,3 +592,42 @@ pub fn clones() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(not(test))]
+pub fn policy_race() -> Result<()> {
+    // Every visible policy is bounded. An inconsistent snapshot can hang
+    // forever on the idle socket, caught by the independent supervisor.
+    let socket = datagram()?;
+    let limit = Some(Duration::from_millis(10));
+    socket.set_read_timeout(limit)?;
+    let start = wince::sync::Arc::new(wince::sync::Barrier::new(2));
+    let ready = start.clone();
+    let writer = socket.try_clone()?;
+    let thread = wince::thread::spawn(move || -> Result<()> {
+        ready.wait();
+        for _ in 0..256 {
+            writer.set_nonblocking(true)?;
+            writer.set_read_timeout(None)?;
+            wince::thread::yield_now();
+            writer.set_read_timeout(limit)?;
+            writer.set_nonblocking(false)?;
+        }
+        Ok(())
+    });
+    start.wait();
+    for _ in 0..128 {
+        let err = socket.recv_from(&mut [0]).unwrap_err();
+        assert!(matches!(
+            err.kind(),
+            ErrorKind::TimedOut | ErrorKind::WouldBlock
+        ));
+        wince::thread::yield_now();
+    }
+    thread.join()??;
+    assert_eq!(socket.read_timeout()?, limit);
+    assert_eq!(
+        socket.recv_from(&mut [0]).unwrap_err().kind(),
+        ErrorKind::TimedOut
+    );
+    Ok(())
+}

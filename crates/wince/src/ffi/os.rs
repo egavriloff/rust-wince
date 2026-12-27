@@ -143,7 +143,9 @@ impl OsString {
         Self(bytes)
     }
     pub fn push<S: AsRef<OsStr>>(&mut self, s: S) {
-        let bytes = s.as_ref().as_encoded_bytes();
+        // A stateful AsRef can return a different view on each call.
+        let s = s.as_ref();
+        let bytes = s.as_encoded_bytes();
         // Combining adjacent high/low surrogates restores canonical UTF-8.
         if self.0.len() >= 3 {
             let at = self.0.len() - 3;
@@ -151,7 +153,7 @@ impl OsString {
                 && matches!(bytes, [0xed, 0xb0..=0xbf, _, ..])
             {
                 let high = OsStr::encoded(&self.0[at..]).encode_wide().next().unwrap();
-                let low = s.as_ref().encode_wide().next().unwrap();
+                let low = s.encode_wide().next().unwrap();
                 self.0.truncate(at);
                 self.0.extend_from_slice(&Self::from_wide(&[high, low]).0);
                 self.0.extend_from_slice(&bytes[3..]);

@@ -332,3 +332,26 @@ fn all_wide_units() {
 fn reject_separator() {
     PathBuf::from("a").set_extension("b/c");
 }
+
+#[cfg_attr(test, test)]
+pub fn push_once() {
+    use core::cell::Cell;
+    struct Changing(Cell<bool>, OsString);
+    impl AsRef<OsStr> for Changing {
+        fn as_ref(&self) -> &OsStr {
+            if self.0.replace(true) {
+                OsStr::new("x")
+            } else {
+                &self.1
+            }
+        }
+    }
+    let low = Changing(Cell::new(false), OsString::from_wide(&[0xdc00, 97]));
+    let mut name = OsString::from_wide(&[0xd800]);
+    name.push(&low);
+    assert_eq!(name.to_str(), Some("\u{10000}a"));
+    assert!(name.encode_wide().eq([0xd800, 0xdc00, 97]));
+    name.push(OsString::from_wide(&[0xd83d]));
+    name.push(OsString::from_wide(&[0xde00]));
+    assert_eq!(name.to_str(), Some("\u{10000}a😀"));
+}

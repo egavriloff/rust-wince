@@ -81,17 +81,7 @@ struct Start<F, T> {
 #[cfg(target_arch = "arm")]
 #[unsafe(naked)]
 unsafe extern "system" fn trampoline<F: FnOnce() -> T, T>(_: LPVOID) -> DWORD {
-    core::arch::naked_asm!(
-        "push {{r4, lr}}",
-        "mov r4, sp",
-        "bic r12, r4, #7",
-        "mov sp, r12",
-        "bl {body}",
-        "mov sp, r4",
-        "pop {{r4, lr}}",
-        "bx lr",
-        body = sym run::<F, T>,
-    )
+    wince_runtime::arm_callback!(run::<F, T>)
 }
 
 #[cfg(not(target_arch = "arm"))]

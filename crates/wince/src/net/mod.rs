@@ -7,7 +7,8 @@
 //!
 //! Sockets start in blocking mode. Clones share a native socket, including
 //! all options and pending I/O. CE data timeouts use nonblocking attempts
-//! and select. Each operation samples its direction's timeout at entry.
+//! and select. Each data call samples mode and timeout together at entry.
+//! Later changes do not cancel that call or reset its budget.
 //! Explicit nonblocking mode takes precedence. Unsupported native socket
 //! options return the provider error.
 //! Drop closes the socket on last use before releasing its Winsock reference.

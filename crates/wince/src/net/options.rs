@@ -1,11 +1,8 @@
+use super::deadline::Setting;
 use super::*;
 #[cfg(test)]
 use crate::net_host::{getsockopt, ioctlsocket, select};
-use core::{
-    ptr,
-    sync::atomic::{AtomicU32, Ordering::Acquire},
-    time::Duration,
-};
+use core::{ptr, time::Duration};
 
 fn milliseconds(timeout: Option<Duration>) -> Result<u32> {
     match timeout {
@@ -51,8 +48,8 @@ impl Socket {
         Ok(value)
     }
 
-    fn timeout(&self, field: &AtomicU32) -> Result<Option<Duration>> {
-        let ms = field.load(Acquire);
+    fn timeout(&self, direction: Direction) -> Result<Option<Duration>> {
+        let ms = self.timeout_ms(direction)?;
         Ok((ms != 0).then(|| Duration::from_millis(ms as u64)))
     }
 
@@ -133,28 +130,27 @@ macro_rules! timeouts {
             /// Change the shared I/O policy. Nonblocking calls never wait
             /// for readiness, even with a configured timeout.
             pub fn set_nonblocking(&self, nonblocking: bool) -> Result<()> {
-                self.0
-                    .configure(&self.0.settings.nonblocking, nonblocking.into())
+                self.0.configure(Setting::Nonblocking(nonblocking))
             }
 
             /// Set the shared receive deadline per call. None disables it. Positive values round up
             /// to milliseconds. Zero and values above 0xfffffffe ms are invalid.
             pub fn set_read_timeout(&self, dur: Option<Duration>) -> Result<()> {
                 self.0
-                    .configure(&self.0.settings.read_ms, milliseconds(dur)?)
+                    .configure(Setting::Timeout(Direction::Read, milliseconds(dur)?))
             }
             /// Return the configured receive timeout.
             pub fn read_timeout(&self) -> Result<Option<Duration>> {
-                self.0.timeout(&self.0.settings.read_ms)
+                self.0.timeout(Direction::Read)
             }
             /// Set the per-call send timeout with the same limits as set_read_timeout.
             pub fn set_write_timeout(&self, dur: Option<Duration>) -> Result<()> {
                 self.0
-                    .configure(&self.0.settings.write_ms, milliseconds(dur)?)
+                    .configure(Setting::Timeout(Direction::Write, milliseconds(dur)?))
             }
             /// Return the configured send timeout.
             pub fn write_timeout(&self) -> Result<Option<Duration>> {
-                self.0.timeout(&self.0.settings.write_ms)
+                self.0.timeout(Direction::Write)
             }
         }
     };
@@ -217,6 +213,7 @@ impl UdpSocket {
 
 #[cfg(test)]
 mod tests {
+    use super::deadline::Setting;
     use super::*;
     #[test]
     fn timeout_conversion() {

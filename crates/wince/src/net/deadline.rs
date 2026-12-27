@@ -6,19 +6,39 @@
 use super::*;
 #[cfg(test)]
 use crate::net_host::{select, ticks};
-use core::{
-    ptr,
-    sync::atomic::{
-        AtomicU32,
-        Ordering::{Acquire, Release},
-    },
-};
+#[cfg(not(test))]
+use crate::sync::{Mutex, MutexGuard};
+use core::ptr;
+#[cfg(test)]
+use std::sync::{Mutex, MutexGuard};
 
-#[derive(Debug, Default)]
-pub(super) struct Settings {
-    pub read_ms: AtomicU32,
-    pub write_ms: AtomicU32,
-    pub nonblocking: AtomicU32,
+#[derive(Clone, Copy, Default)]
+struct Policy {
+    read_ms: u32,
+    write_ms: u32,
+    nonblocking: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Settings(Mutex<Policy>);
+
+impl Settings {
+    fn lock(&self) -> Result<MutexGuard<'_, Policy>> {
+        #[cfg(not(test))]
+        return self.0.lock();
+        #[cfg(test)]
+        self.0.lock().map_err(|_| ErrorKind::Other.into())
+    }
+
+    fn snapshot(&self) -> Result<Policy> {
+        Ok(*self.lock()?)
+    }
+}
+
+impl core::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Settings").finish_non_exhaustive()
+    }
 }
 
 #[cfg(not(test))]
@@ -33,15 +53,41 @@ pub(super) enum Direction {
     Write,
 }
 
+pub(super) enum Setting {
+    Nonblocking(bool),
+    Timeout(Direction, u32),
+}
+
+impl Policy {
+    fn timeout(&self, direction: Direction) -> u32 {
+        match direction {
+            Direction::Read => self.read_ms,
+            Direction::Write => self.write_ms,
+        }
+    }
+}
+
 impl Socket {
     // Publish only after FIONBIO succeeds. Concurrent setters can only
     // request the same native mode. No lock is held over any I/O or wait.
-    pub(super) fn configure(&self, field: &AtomicU32, value: u32) -> Result<()> {
-        if value != 0 {
+    pub(super) fn configure(&self, setting: Setting) -> Result<()> {
+        if matches!(
+            setting,
+            Setting::Nonblocking(true) | Setting::Timeout(_, 1..)
+        ) {
             self.nonblocking(true)?;
         }
-        field.store(value, Release);
+        let mut policy = self.settings.lock()?;
+        match setting {
+            Setting::Timeout(Direction::Read, ms) => policy.read_ms = ms,
+            Setting::Timeout(Direction::Write, ms) => policy.write_ms = ms,
+            Setting::Nonblocking(enabled) => policy.nonblocking = enabled,
+        }
         Ok(())
+    }
+
+    pub(super) fn timeout_ms(&self, direction: Direction) -> Result<u32> {
+        Ok(self.settings.snapshot()?.timeout(direction))
     }
 
     pub(super) fn transfer<T>(
@@ -51,14 +97,11 @@ impl Socket {
     ) -> Result<T> {
         // Snapshot the policy for this operation. An explicit nonblocking
         // request wins over any timeout and always makes just one attempt.
-        if self.settings.nonblocking.load(Acquire) != 0 {
+        let policy = self.settings.snapshot()?;
+        if policy.nonblocking {
             return attempt();
         }
-        let mut left = match direction {
-            Direction::Read => &self.settings.read_ms,
-            Direction::Write => &self.settings.write_ms,
-        }
-        .load(Acquire);
+        let mut left = policy.timeout(direction);
         let timed = left != 0;
         let mut previous = if timed { ticks() } else { 0 };
         loop {
@@ -121,5 +164,30 @@ impl Socket {
             1 if set.fd_count == 1 && set.fd_array[0] == self.raw => Ok(true),
             _ => Err(ErrorKind::InvalidData.into()),
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn coherent_mode_and_timeout() {
+    use core::time::Duration;
+    let socket = UdpSocket::bind(([127, 0, 0, 1], 0)).unwrap();
+    let other = socket.try_clone().unwrap();
+    for direction in [Direction::Read, Direction::Write] {
+        let set = match direction {
+            Direction::Read => UdpSocket::set_read_timeout,
+            Direction::Write => UdpSocket::set_write_timeout,
+        };
+        set(&socket, Some(Duration::from_millis(37))).unwrap();
+        other.set_nonblocking(false).unwrap();
+        let sampled = socket.0.settings.snapshot().unwrap();
+        assert!(!sampled.nonblocking);
+        // Force both updates between interpreting mode and using its budget.
+        other.set_nonblocking(true).unwrap();
+        set(&other, None).unwrap();
+        assert_eq!(sampled.timeout(direction), 37);
+        let next = socket.0.settings.snapshot().unwrap();
+        assert!(next.nonblocking);
+        assert_eq!(next.timeout(direction), 0);
     }
 }

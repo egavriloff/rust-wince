@@ -13,7 +13,16 @@ fn wide(text: &str) -> Result<WideCString> {
     WideCString::new(text).ok_or_else(|| ErrorKind::InvalidInput.into())
 }
 
-unsafe extern "system" fn window_proc(
+#[cfg(target_arch = "arm")]
+#[unsafe(naked)]
+unsafe extern "system" fn window_proc(_: HWND, _: UINT, _: WPARAM, _: LPARAM) -> LRESULT {
+    wince_runtime::arm_callback!(window_proc_body)
+}
+
+#[cfg(not(target_arch = "arm"))]
+use window_proc_body as window_proc;
+
+unsafe extern "system" fn window_proc_body(
     hwnd: HWND,
     message: UINT,
     wparam: WPARAM,

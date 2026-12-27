@@ -202,7 +202,20 @@ fn install_filter() {
     }
 }
 
-unsafe extern "system" fn exception(info: *const wince_sys::process::EXCEPTION_POINTERS) -> i32 {
+#[cfg(target_arch = "arm")]
+#[unsafe(naked)]
+pub(crate) unsafe extern "system" fn exception(
+    _: *const wince_sys::process::EXCEPTION_POINTERS,
+) -> i32 {
+    wince_runtime::arm_callback!(exception_body)
+}
+
+#[cfg(not(target_arch = "arm"))]
+use exception_body as exception;
+
+unsafe extern "system" fn exception_body(
+    info: *const wince_sys::process::EXCEPTION_POINTERS,
+) -> i32 {
     // SAFETY: CE lends the pointers through this callback. Only read the
     // ExceptionCode prefix of EXCEPTION_RECORD. Return CONTINUE_SEARCH if absent.
     if let Some(info) = unsafe { info.as_ref() }

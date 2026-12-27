@@ -335,3 +335,53 @@ fn readiness_error() {
         Some(10035)
     );
 }
+
+#[test]
+fn bounded_during_mode_changes() {
+    use crate::net::UdpSocket;
+    use std::{sync::Barrier, time::Duration};
+    SCRIPT.with_borrow_mut(|s| *s = ("data", Vec::new()));
+    let socket = UdpSocket::bind(([127, 0, 0, 1], 0)).unwrap();
+    let limit = Some(Duration::from_millis(100));
+    let start = Barrier::new(2);
+    for writing in [false, true] {
+        let set = if writing {
+            UdpSocket::set_write_timeout
+        } else {
+            UdpSocket::set_read_timeout
+        };
+        set(&socket, limit).unwrap();
+        let other = socket.try_clone().unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                for _ in 0..512 {
+                    other.set_nonblocking(true).unwrap();
+                    set(&other, None).unwrap();
+                    std::thread::yield_now();
+                    set(&other, limit).unwrap();
+                    other.set_nonblocking(false).unwrap();
+                }
+            });
+            start.wait();
+            for _ in 0..512 {
+                // Script one WouldBlock. An unlimited select would request
+                // zero instead of the remaining 90 ms and fail the mock.
+                ATTEMPTS.with_borrow_mut(|q| q.push_back(SOCKET_ERROR));
+                WAITS.with_borrow_mut(|q| q.push_back((writing, 90, 0)));
+                let result = if writing {
+                    socket.send(b"x")
+                } else {
+                    socket.recv(&mut [0])
+                };
+                let timed = WAITS.with_borrow_mut(|q| q.pop_front().is_none());
+                let expected = if timed {
+                    ErrorKind::TimedOut
+                } else {
+                    ErrorKind::WouldBlock
+                };
+                assert_eq!(result.unwrap_err().kind(), expected);
+            }
+        });
+    }
+}
