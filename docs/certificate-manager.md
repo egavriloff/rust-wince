@@ -86,35 +86,104 @@ and their visibility as named CryptoAPI stores is ROM-dependent.
    in place. If trust is cached, compare after a fresh process and the ROM's
    documented refresh or restart procedure.
 
-## Physical tests
+## Refresh and deploy the public bundle
 
-1. Verify bundle checksums and put `cert-manager-signed.exe`,
-   `disposable-test.der` and the two read-only test shortcuts in
-   `\Storage Card\WM6Trust`. Adjust shortcut paths and counts for a
-   differently named card. Before provisioning, try a fresh launch if
-   current policy allows it and record allow, prompt or denial. After
-   provisioning, launch the identical EXE and record the prompt and
-   `CeGetCurrentTrust`. A launch was also possible on the earlier permissive
-   CERF ROM for an unsigned diagnostic, so launch alone cannot establish
-   that the new signer was trusted. [CE shortcut format](https://developer.toradex.com/windows-ce/knowledge-base/shortcut/).
-2. Open `Memory Test.lnk`. Require import, subject/issuer inspection,
-   removal and a second missed removal to succeed in the memory store.
-   Open `List Machine ROOT.lnk` to exercise read-only inspection. Record
-   emitted store names and unavailable exports or locations. For diagnostics,
-   compare the reported trust level with the desktop policy inventory.
-3. For write acceptance use an existing disposable store confirmed by the
-   management operator. Invoke the manager's `import`, `list`, `export`
-   and `remove` commands using an authorized CE launcher or a CE text
-   shortcut whose first line is `<ASCII command length>#<full command>`.
-   Pass `"\Storage Card\WM6Trust\disposable-test.der"` to import and removal.
-   Check duplicate import, exact export bytes, prevention of overwrite,
-   No leaving the entry in place, Yes removing it, and absence after a new
-   process. Do not write to execution, SPC, ROOT or personal stores for
-   this fixture exercise. If the ROM provides no writable disposable store,
-   record that limitation and retain the memory-test result.
-4. Roll back the Normal entry if added by this test, then repeat the launch
-   observation. Record ROM build, EXE SHA-256, store, policy query, prompt,
-   native error, trust value and whether rollback was confirmed.
+Set the device directory in the project-local `.env`. The current iPAQ 214
+uses the following setting, with literal backslashes.
+
+```dotenv
+WINCE_DEVICE_DEPLOY_DIR=\WinceTrust
+```
+
+From the project root, refresh the shortcuts, this guide and the SHA-256
+manifest in the existing host bundle. The command uses the public materials
+already in the bundle and only builds the host tool if Cargo needs to.
+
+```sh
+bash tools/refresh-wm6-trust.sh
+(cd target/wm6-trust && shasum -a 256 -c SHA256SUMS)
+```
+
+To target a different device directory for one refresh, set the process
+environment for that invocation. Single quotes preserve the backslashes
+in a POSIX shell.
+
+```sh
+WINCE_DEVICE_DEPLOY_DIR='\Storage Card\Wince Trust' bash tools/refresh-wm6-trust.sh
+```
+
+For shortcuts alone, run the following command and supply the host output
+directory. An optional `--device-dir` overrides the environment and `.env`.
+For a checksummed bundle, use the refresh script with the same device setting
+to update the manifest.
+
+```sh
+cargo run --offline --locked -p cargo-wince -- cert-manager-shortcuts target/wm6-trust
+```
+
+Copy `cert-manager-signed.exe`, `disposable-test.der`,
+`wince-development-ca.der` and the ten `.lnk` files from the verified host
+bundle to the configured directory on the device. Keep the provisioning XML
+on the desktop for separately authorized tests. Refreshing the bundle
+requires no device connection or signing credentials.
+
+| Shortcut | Operation |
+| --- | --- |
+| Diagnostics | Report the current process trust value |
+| List Stores | Enumerate current-user and local-machine system store names |
+| List Machine ROOT | Inspect local-machine ROOT |
+| List User ROOT | Inspect current-user ROOT |
+| Memory Test | Import, inspect and remove the disposable certificate in memory |
+| Import Root CA | Import the permanent development CA into local-machine ROOT |
+| Import Test Certificate | Import the disposable DER into current-user `WinceTest` |
+| List Test Store | Inspect current-user `WinceTest` |
+| Remove Test Certificate | Remove the exact disposable DER from current-user `WinceTest` after confirmation |
+| Remove Root CA | Remove the exact CA DER from local-machine ROOT after confirmation |
+
+The persistent fixture shortcuts require an existing writable, non-trust
+system store named `WinceTest` under the current user. Confirm its existence
+and purpose with the management operator before testing. Both removal
+commands compare the exact input DER and default the Yes/No prompt to No.
+Machine ROOT import is an explicit operator action. Execution-store
+provisioning is a separate desktop procedure.
+
+## Physical-device results and pending validation
+
+The operator reported these results on the HP iPAQ 214 reference device
+(PXA310, Windows Mobile 6 Classic, CE 5.2). The exact ROM build and on-device
+file hash were not recorded. The host bundle EXE digest is recorded below.
+
+- The signed Certificate Manager launched. `CeGetCurrentTrust` returned
+  `2 (OEM_CERTIFY_TRUST)` for that process.
+- System ROOT enumeration and the Memory Test passed. The memory test
+  exercised import, inspection and exact removal.
+- Both original shortcuts initially failed because their hardcoded paths
+  did not match the device. `List Machine ROOT.lnk` and `Memory Test.lnk`
+  passed after the executable and certificate paths were corrected manually.
+
+The regenerated shortcuts still need a device run. Persistent store writes,
+exact-removal confirmation and rollback, and the effect of execution-trust
+provisioning also remain pending. A trust value of 2 reports the observed
+process state. Establishing what authorized the launch requires policy and
+before/after evidence under the authorized desktop procedure above.
+
+1. For the persistent fixture, first list `WinceTest` and establish that the
+   exact fixture is absent. Import it, list it from a new process and try a
+   duplicate import. Use `export user WinceTest <index> <new.der>` to verify
+   exact bytes and rejection of an existing output. At removal, verify that
+   No retains it and Yes removes it, then list again from a new process. If
+   no writable `WinceTest` is available, record the native error or missing
+   store and retain the memory-test result.
+2. Test the dedicated machine ROOT actions only when authorized. Verify the
+   CA fingerprint above, record whether the CA was already present, and
+   list the store after import. If this test added it, use the exact CA
+   removal shortcut and list ROOT again to confirm rollback.
+3. For execution trust, launch the identical EXE before and after the
+   separately authorized Normal-store procedure above. Record whether each
+   launch allowed, prompted or denied execution and the trust value when it
+   launched. Roll back the Normal entry if this test added it, then repeat
+   the launch observation. Record ROM build, EXE SHA-256, store, policy
+   query, prompt, trust value, native error and rollback result.
 
 ## Build and verification record
 
@@ -140,5 +209,18 @@ use `cargo wince sign` and `cargo wince verify --trust`, both with
   The signed PE SHA-256 is
   `127caa6e68307d69e0fd1be6314edac3d0a8f46da20ddfc2f6019ca4d9437886`.
   The existing CLI returned `signature=valid` and `host_trust=trusted`.
-- New manager execution, provisioning, persistent store operations and
-  device authorization remain pending on CERF and physical iPAQ.
+- No CERF run of the signed manager has been recorded. The physical iPAQ
+  observations and remaining device checks are listed above.
+
+### Shortcut refresh verification
+
+- The host deployment tooling at `6fab254` passed `make test-host` with
+  Rust/Cargo 1.100.1 in the SDK image above. Results were 90 Rust cases,
+  eight Python cases and seven expected type rejections.
+- All 20 manifest entries verified for the refreshed public bundle. A second
+  host refresh using `\Storage Card\Wince Trust` verified path quoting and
+  length prefixes for all ten shortcuts. Both refreshes preserved the
+  existing signed EXE, certificate exports and XML byte for byte.
+- The deployment changes are host-only. The signed CE binary is the existing
+  build identified above. CERF and physical runs of the regenerated shortcuts
+  remain pending.
