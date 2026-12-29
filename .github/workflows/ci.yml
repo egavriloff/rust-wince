@@ -56,18 +56,29 @@ jobs:
             -v "$PWD:/workspace" \
             -e CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang-16 \
             rust-wince-sdk:ci bash -euc '
+              cargo build --offline --locked --release -p cargo-wince
+              export PATH="$PWD/target/release:$PATH"
               for manifest in examples/*/Cargo.toml; do
                 package=$(sed -n "s/^name = \"\([^\"]*\)\"/\1/p" "$manifest" | head -n 1)
                 test -n "$package"
                 cargo wince build -p "$package" --release
                 test -s "target/wince/bin/$package.exe"
               done
+              bash tests/signing/build-fixture.sh
             '
+
+      - name: Test signing with disposable keys
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openssl osslsigncode gcab
+          bash tests/signing/host.sh target/release/cargo-wince target/wince/bin/signing-wince.exe target/wince/bin/signing-fixture.dll
 
       - name: Upload executables
         uses: actions/upload-artifact@v4
         with:
           name: wince-examples
-          path: target/wince/bin/*.exe
+          path: |
+            target/wince/bin/*.exe
+            target/wince/bin/signing-fixture.dll
           if-no-files-found: error
           retention-days: 7

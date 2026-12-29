@@ -46,3 +46,8 @@ pub type CryptAcquireContextW =
     unsafe extern "system" fn(*mut HCRYPTPROV, LPCWSTR, LPCWSTR, DWORD, DWORD) -> BOOL;
 pub type CryptGenRandom = unsafe extern "system" fn(HCRYPTPROV, DWORD, *mut BYTE) -> BOOL;
 pub type CryptReleaseContext = unsafe extern "system" fn(HCRYPTPROV, DWORD) -> BOOL;
+
+unsafe extern "system" {
+    pub fn LoadLibraryW(filename: LPCWSTR) -> HINSTANCE;
+    pub fn FreeLibrary(module: HINSTANCE) -> BOOL;
+}

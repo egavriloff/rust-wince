@@ -5,6 +5,8 @@ use std::process::{Command, ExitCode};
 mod asm;
 mod atomics;
 mod builtins;
+#[cfg(unix)]
+mod signing;
 
 const TARGET: &str = "armv5te-unknown-linux-gnueabi";
 const CROSS: &str = "arm-wince-mingw32ce";
@@ -21,7 +23,7 @@ fn run(command: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
-fn build(package: &str) -> Result<(), String> {
+fn build(package: &str) -> Result<std::path::PathBuf, String> {
     let root = env::current_dir().map_err(|error| error.to_string())?;
 
     let sysroot = env::var("WINCE_RUST_SYSROOT").unwrap_or_else(|_| DEFAULT_SYSROOT.to_owned());
@@ -104,7 +106,7 @@ fn build(package: &str) -> Result<(), String> {
 
     println!("Built: {} ({} bytes)", output.display(), size);
 
-    Ok(())
+    Ok(output)
 }
 
 fn execute() -> Result<(), String> {
@@ -116,6 +118,16 @@ fn execute() -> Result<(), String> {
 
     match args.next().as_deref() {
         Some("build") => {}
+        #[cfg(unix)]
+        Some(command @ ("cert" | "sign" | "verify")) => return signing::execute(command, args),
+        #[cfg(unix)]
+        Some("--help" | "help") => {
+            println!(
+                "cargo wince build -p <package> --release [--sign-with <identity> --signed-out <path> [--sign-profile <profile>]]"
+            );
+            println!("cargo wince build-builtins\n{}", signing::USAGE);
+            return Ok(());
+        }
         Some("build-builtins") => {
             let sysroot =
                 env::var("WINCE_RUST_SYSROOT").unwrap_or_else(|_| DEFAULT_SYSROOT.to_owned());
@@ -131,12 +143,31 @@ fn execute() -> Result<(), String> {
 
     let mut package = None;
 
+    #[cfg(unix)]
+    let (mut identity, mut signed_out, mut profile) = (None, None, None);
+
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-p" | "--package" => {
                 package = Some(args.next().ok_or("Missing package name")?);
             }
             "--release" => {}
+            #[cfg(unix)]
+            "--sign-with" | "--signed-out" | "--sign-profile" => {
+                let slot = match arg.as_str() {
+                    "--sign-with" => &mut identity,
+                    "--signed-out" => &mut signed_out,
+                    _ => &mut profile,
+                };
+                if slot.is_some() {
+                    return Err(format!("Duplicate option {arg}"));
+                }
+                *slot = Some(
+                    args.next()
+                        .filter(|value| !value.starts_with("--"))
+                        .ok_or_else(|| format!("{arg} requires a value"))?,
+                );
+            }
             _ => {
                 return Err(format!("Unknown argument: {arg}"));
             }
@@ -157,7 +188,24 @@ fn execute() -> Result<(), String> {
         return Err("Run cargo-wince from the workspace root".to_owned());
     }
 
-    build(&package)
+    #[cfg(unix)]
+    {
+        if identity.is_some() != signed_out.is_some() || (profile.is_some() && identity.is_none()) {
+            return Err("Build signing requires --sign-with and --signed-out".to_owned());
+        }
+        let profile = profile
+            .as_deref()
+            .map(str::parse)
+            .transpose()?
+            .unwrap_or_default();
+        let executable = build(&package)?;
+        if let Some((id, output)) = identity.zip(signed_out) {
+            signing::sign(&executable, Path::new(&output), &id, profile)?;
+        }
+    }
+    #[cfg(not(unix))]
+    build(&package)?;
+    Ok(())
 }
 
 fn main() -> ExitCode {

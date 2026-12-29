@@ -53,6 +53,20 @@
       }
     },
     {
+      "family": "CE public certificate stores",
+      "implementation": "ce_extension",
+      "scope": "Dynamic CRYPT32 loading, memory stores, open-existing named system stores, public DER import and enumeration. Store membership is independent of loader and CAB installer authorization. See docs/signing.md for the loader and provisioning matrix.",
+      "tests": ["certificates.memory_store.v1"],
+      "verification": {
+        "audit": "A",
+        "cerf": "matched",
+        "ipaq": "pending",
+        "run": "00028591",
+        "platform": "CE 5.2.1235 platform 3",
+        "evidence": "docs/signing.md#initial-evidence"
+      }
+    },
+    {
       "family": "ffi::CStr, CString and C types",
       "implementation": "implemented",
       "scope": "Available through core::ffi and alloc::ffi for byte strings. CE wide APIs need separate conversions.",

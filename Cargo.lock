@@ -70,6 +70,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "signing-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-sys",
+]
+
+[[package]]
 name = "sync-wince"
 version = "0.1.0"
 dependencies = [

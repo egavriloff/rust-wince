@@ -1,0 +1,22 @@
+#include <windows.h>
+#include <wincrypt.h>
+#include <stddef.h>
+
+_Static_assert(sizeof(CERT_CONTEXT) == 20 && _Alignof(CERT_CONTEXT) == 4, "CERT_CONTEXT");
+_Static_assert(offsetof(CERT_CONTEXT, dwCertEncodingType) == 0, "encoding");
+_Static_assert(offsetof(CERT_CONTEXT, pbCertEncoded) == 4, "encoded pointer");
+_Static_assert(offsetof(CERT_CONTEXT, cbCertEncoded) == 8, "encoded length");
+_Static_assert(offsetof(CERT_CONTEXT, pCertInfo) == 12, "info pointer");
+_Static_assert(offsetof(CERT_CONTEXT, hCertStore) == 16, "store handle");
+_Static_assert(sizeof(HCRYPTPROV) == 4, "provider handle");
+_Static_assert(CERT_STORE_PROV_SYSTEM == 10, "Unicode system provider");
+_Static_assert(CERT_SYSTEM_STORE_LOCAL_MACHINE == 0x20000, "machine store flag");
+
+typedef HCERTSTORE (WINAPI *Open)(LPCSTR, DWORD, HCRYPTPROV, DWORD, const void *);
+typedef BOOL (WINAPI *Close)(HCERTSTORE, DWORD);
+typedef PCCERT_CONTEXT (WINAPI *Enumerate)(HCERTSTORE, PCCERT_CONTEXT);
+typedef BOOL (WINAPI *Free)(PCCERT_CONTEXT);
+_Static_assert(__builtin_types_compatible_p(__typeof__(&CertOpenStore), Open), "open ABI");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&CertCloseStore), Close), "close ABI");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&CertEnumCertificatesInStore), Enumerate), "enumerate ABI");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&CertFreeCertificateContext), Free), "free ABI");

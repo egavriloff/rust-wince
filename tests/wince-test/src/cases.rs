@@ -151,6 +151,9 @@ pub static CASES: &[Case] = &[
     case!("runner.repeat2.v1", ()),
     case!("runner.repeat3.v1", ()),
     case!("runtime.alloc.v1", allocation()),
+    case!("certificates.memory_store.v1", |_dir| {
+        certificate_memory_store()
+    }),
     case!("runtime.realloc.v1", growth()),
     case!("runtime.cross_free.v1", cross_free()),
     case!("intrinsics.division.v1", division()),
@@ -927,4 +930,33 @@ fn contended_lanes() {
     assert_eq!(word.0.load(Acquire), 255);
     assert_eq!(word.1.load(Acquire), 0x5a);
     assert_eq!(word.2.load(Acquire), 1023);
+}
+
+fn certificate_memory_store() -> Result<()> {
+    use wince::certificates::CertStore;
+
+    let exe = env::current_exe()?;
+    let directory = exe.parent().ok_or(ErrorKind::InvalidInput)?;
+    let der = match fs::read(directory.join("memory-fixture.der")) {
+        Ok(der) => der,
+        Err(error) if error.kind() == ErrorKind::NotFound => child::skip(),
+        Err(error) => return Err(error),
+    };
+    for _ in 0..2 {
+        let mut store = CertStore::memory()?;
+        assert!(!store.contains_der(&der)?);
+        assert!(store.add_der(&[]).is_err());
+        assert!(store.add_der(&[0x30, 0x00]).is_err());
+        store.add_der(&der)?;
+        assert!(store.add_der(&der).is_err());
+        // This takes an early enumeration exit and releases its context.
+        assert!(store.contains_der(&der)?);
+        let mut count = 0;
+        store.for_each_der(|found| {
+            assert_eq!(found, der.as_slice());
+            count += 1;
+        })?;
+        assert_eq!(count, 1);
+    }
+    Ok(())
 }

@@ -10,7 +10,7 @@ cp -R /source/{crates,examples,tests,Cargo.toml,Cargo.lock,rustfmt.toml} .
 # CE PASCAL expands to stdcall, ignored by Clang on ARM (base ARM PCS).
 clang-16 -target armv5te-unknown-linux-gnueabi -fshort-wchar -Wno-ignored-attributes \
     -D_WIN32_WCE=0x502 -D_WIN32 -D__MINGW32__ -DARM -DUNICODE \
-    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c
+    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c tests/signing/crypt.c
 if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
     cargo check --offline --locked --workspace
@@ -66,6 +66,7 @@ for helper in val_compare_and_swap_{1,2,4} lock_test_and_set_{2,4} \
     ' "$audit/$helper.txt" || { echo "Unexpected ARM atomic paths: $helper" >&2; exit 1; }
 done
 if [[ $1 == check-ce ]]; then
+    bash tests/signing/build-fixture.sh
     for dir in examples/*; do
         cargo wince build -p "$(basename "$dir")-wince" --release
     done
@@ -135,5 +136,6 @@ done
     rustc -vV
     cargo -V
     sha256sum target/wince/bin/*.exe
+    if [[ $1 == check-ce ]]; then sha256sum target/wince/bin/signing-fixture.dll; fi
 } | tee "$audit/manifest.txt"
 cp -R target/wince/. /out/

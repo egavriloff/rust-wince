@@ -69,6 +69,13 @@ For a new workspace application, follow [the example manifest](examples/hello/Ca
 Use a unique package name under `examples/`, disable automatic binaries,
 and declare `src/main.rs` as a `staticlib`. The entry macro expects `fn main()`.
 
+### Signing and packaging
+
+Use `cargo wince cert`, `cargo wince sign` and `cargo wince verify` for ARM PE
+executables, DLLs and Microsoft CABs. The [signing guide](docs/signing.md) covers
+external key storage, build integration, Windows Mobile trust bootstrap and
+device validation.
+
 ### Host checks and editor setup
 
 Open the repository root in Zed or another rust-analyzer editor. Keep Cargo on
