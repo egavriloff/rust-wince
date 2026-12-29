@@ -945,8 +945,12 @@ fn certificate_memory_store() -> Result<()> {
     for _ in 0..2 {
         let mut store = CertStore::memory()?;
         assert!(!store.contains_der(&der)?);
-        assert!(store.add_der(&[]).is_err());
-        assert!(store.add_der(&[0x30, 0x00]).is_err());
+        let empty = store.add_der(&[]).unwrap_err();
+        assert_eq!(empty.kind(), ErrorKind::InvalidInput);
+        assert!(empty.raw_os_error().is_none());
+        let invalid = store.add_der(&[0x30, 0x00]).unwrap_err();
+        assert_eq!(invalid.operation(), "CertAddEncodedCertificateToStore");
+        assert!(invalid.raw_os_error().is_some());
         store.add_der(&der)?;
         assert!(store.add_der(&der).is_err());
         // This takes an early enumeration exit and releases its context.
@@ -957,6 +961,10 @@ fn certificate_memory_store() -> Result<()> {
             count += 1;
         })?;
         assert_eq!(count, 1);
+        assert!(store.remove_der(&der)?);
+        assert!(!store.contains_der(&der)?);
+        assert!(!store.remove_der(&der)?);
+        store.close()?;
     }
     Ok(())
 }

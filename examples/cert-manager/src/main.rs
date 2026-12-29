@@ -2,21 +2,34 @@
 
 extern crate alloc;
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::fmt::Write as _;
 use wince::certificates::{Access, CertStore, Location, system_stores};
 use wince::ffi::WideCString;
 use wince::fs::File;
-use wince::io::{Error, ErrorKind, Read, Result, Write as _};
+use wince::io::{Error, ErrorKind, Read, Write as _};
+
+type Result<T> = core::result::Result<T, Box<dyn core::error::Error>>;
 
 const LIMIT: usize = 1024 * 1024;
-const HELP: &str = "Commands\n  stores\n  diagnostics\n  list <user|machine> <store>\n  export <user|machine> <store> <index> <new.der>\n  import <user|machine> <store> <file.der>\n  remove <user|machine> <store> <exact.der>\n  memory <file.der>";
+const HELP: &str = "Commands\n  stores\n  diagnostics\n  create-store <user|machine> <store>\n  list <user|machine> <store>\n  export <user|machine> <store> <index> <new.der>\n  import <user|machine> <store> <file.der>\n  remove <user|machine> <store> <exact.der>\n  memory <file.der>";
 
 #[wince::main]
 fn main() {
-    let (report, failed) = match run() {
+    let result: Result<String> = (|| {
+        let args: Vec<_> = wince::env::args()?.skip(1).collect();
+        run(&args).map_err(|error| {
+            let command = args
+                .iter()
+                .map(|arg| format!("{arg:?}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!("{command} failed\n{error}").into()
+        })
+    })();
+    let (report, failed) = match result {
         Ok(report) => (report, false),
-        Err(error) => (format!("Operation failed: {}", diagnostic(&error)), true),
+        Err(error) => (format!("{error}"), true),
     };
     if wince::text_dialog("Certificate Manager", &report).is_err() {
         wince::message_box(&report);
@@ -33,13 +46,23 @@ fn diagnostic(error: &Error) -> String {
     }
 }
 
+fn file_error(operation: &str, path: &str, error: Error) -> Box<dyn core::error::Error> {
+    format!("{operation} {path:?}: {}", diagnostic(&error)).into()
+}
+
 fn read_der(path: &str) -> Result<Vec<u8>> {
     let mut der = Vec::new();
-    File::open(path)?
+    File::open(path)
+        .map_err(|error| file_error("open DER input", path, error))?
         .take((LIMIT + 1) as u64)
-        .read_to_end(&mut der)?;
+        .read_to_end(&mut der)
+        .map_err(|error| file_error("read DER input", path, error))?;
     if der.is_empty() || der.len() > LIMIT {
-        return Err(ErrorKind::InvalidInput.into());
+        return Err(file_error(
+            "validate DER input length",
+            path,
+            ErrorKind::InvalidInput.into(),
+        ));
     }
     Ok(der)
 }
@@ -48,13 +71,17 @@ fn location(s: &str) -> Result<Location> {
     match s {
         "user" => Ok(Location::CurrentUser),
         "machine" => Ok(Location::LocalMachine),
-        _ => Err(ErrorKind::InvalidInput.into()),
+        _ => Err(format!("Unknown store location {s:?}. Use user or machine.").into()),
     }
 }
 
 fn open(location_name: &str, store: &str, access: Access) -> Result<CertStore> {
-    let store = WideCString::new(store).ok_or(ErrorKind::InvalidInput)?;
-    CertStore::system(&store, location(location_name)?, access)
+    let store = store_name(store)?;
+    Ok(CertStore::system(&store, location(location_name)?, access)?)
+}
+
+fn store_name(name: &str) -> Result<WideCString> {
+    WideCString::new(name).ok_or_else(|| format!("Invalid store name {name:?}").into())
 }
 
 fn stores() -> String {
@@ -69,7 +96,7 @@ fn stores() -> String {
                 }
             }
             Err(error) => {
-                let _ = writeln!(output, "  {}", diagnostic(&error));
+                let _ = writeln!(output, "  {error}");
             }
         }
     }
@@ -126,7 +153,7 @@ fn confirm_remove(scope: &str, store: &str, der: &[u8]) -> Result<bool> {
     })?;
     let message = WideCString::new(&format!(
         "Remove the exact input certificate from {scope}/{store}?\nSubject: {subject}\nIssuer: {issuer}"
-    )).ok_or(ErrorKind::InvalidData)?;
+    )).ok_or(Error::from(ErrorKind::InvalidData))?;
     let title = WideCString::new("Confirm certificate removal").unwrap();
     // SAFETY: both UTF-16 strings remain live through the modal call.
     let answer = unsafe {
@@ -140,17 +167,23 @@ fn confirm_remove(scope: &str, store: &str, der: &[u8]) -> Result<bool> {
     match answer {
         6 => Ok(true),
         7 => Ok(false),
-        0 => Err(Error::last_os_error()),
+        0 => Err(format!("MessageBoxW: {}", diagnostic(&Error::last_os_error())).into()),
         _ => Ok(false),
     }
 }
 
-fn run() -> Result<String> {
-    let args: Vec<_> = wince::env::args()?.skip(1).collect();
-    match args.as_slice() {
+fn run(args: &[String]) -> Result<String> {
+    match args {
         [] => Ok(format!("{}\n\n{}\n\n{HELP}", trust(), stores())),
         [op] if op == "stores" => Ok(stores()),
         [op] if op == "diagnostics" => Ok(trust()),
+        [op, scope, name] if op == "create-store" => {
+            let location = location(scope)?;
+            let store = store_name(name)?;
+            CertStore::create_system(&store, location)?.close()?;
+            CertStore::system(&store, location, Access::ReadOnly)?.close()?;
+            Ok(format!("Created and reopened {scope}/{name}."))
+        }
         [op, scope, name] if op == "list" => {
             let mut store = open(scope, name, Access::ReadOnly)?;
             let mut output = format!("{scope}/{name}\n");
@@ -172,7 +205,7 @@ fn run() -> Result<String> {
         [op, scope, name, index, path] if op == "export" => {
             let wanted = index
                 .parse::<usize>()
-                .map_err(|_| ErrorKind::InvalidInput)?;
+                .map_err(|_| format!("Invalid certificate index {index:?}"))?;
             let mut store = open(scope, name, Access::ReadOnly)?;
             let mut index = 0;
             let mut selected = None;
@@ -182,31 +215,40 @@ fn run() -> Result<String> {
                 }
                 index += 1;
             })?;
-            let selected = selected.ok_or(ErrorKind::NotFound)?;
-            let mut output = File::create_new(path.as_str())?;
+            let selected = selected.ok_or("No exportable certificate at the requested index")?;
+            let mut output = File::create_new(path.as_str())
+                .map_err(|error| file_error("create DER output", path, error))?;
             // A failed write can leave an incomplete newly created file.
-            output.write_all(&selected)?;
-            output.sync_all()?;
+            output
+                .write_all(&selected)
+                .map_err(|error| file_error("write DER output", path, error))?;
+            output
+                .sync_all()
+                .map_err(|error| file_error("sync DER output", path, error))?;
             Ok(format!(
                 "Exported {path}\nIndex refers to the current enumeration. Verify the exported certificate on the host."
             ))
         }
         [op, scope, name, path] if op == "import" => {
             let der = read_der(path)?;
-            open(scope, name, Access::ReadWrite)?.add_der(&der)?;
+            let mut store = open(scope, name, Access::ReadWrite)?;
+            store.add_der(&der)?;
+            store.close()?;
             Ok("Imported one public DER certificate.".into())
         }
         [op, scope, name, path] if op == "remove" => {
             let der = read_der(path)?;
             if !open(scope, name, Access::ReadOnly)?.contains_der(&der)? {
-                return Err(ErrorKind::NotFound.into());
+                return Err("No exact DER match in the existing store.".into());
             }
             if !confirm_remove(scope, name, &der)? {
                 return Ok("Cancelled.".into());
             }
-            if !open(scope, name, Access::ReadWrite)?.remove_der(&der)? {
-                return Err(ErrorKind::NotFound.into());
+            let mut store = open(scope, name, Access::ReadWrite)?;
+            if !store.remove_der(&der)? {
+                return Err("No exact DER match after confirmation.".into());
             }
+            store.close()?;
             Ok("Removed one exact DER match.".into())
         }
         [op, path] if op == "memory" => {
@@ -226,8 +268,11 @@ fn run() -> Result<String> {
                 || memory.contains_der(&der)?
                 || memory.remove_der(&der)?
             {
-                return Err(ErrorKind::InvalidData.into());
+                return Err(
+                    "Memory store did not pass the exact DER inspection and removal checks.".into(),
+                );
             }
+            memory.close()?;
             Ok("Memory certificate import, inspection and exact removal passed.".into())
         }
         _ => Ok(HELP.into()),

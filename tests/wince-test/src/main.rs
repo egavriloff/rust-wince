@@ -143,6 +143,11 @@ pub mod path;
 pub mod time;
 
 #[cfg(test)]
+mod certificate_host;
+#[cfg(test)]
+#[path = "../../../crates/wince/src/certificates.rs"]
+pub mod certificates;
+#[cfg(test)]
 mod concurrency_host;
 #[cfg(test)]
 #[path = "../../../crates/wince/src/sync/mod.rs"]

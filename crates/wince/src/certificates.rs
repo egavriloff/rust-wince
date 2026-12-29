@@ -4,6 +4,7 @@
 
 use alloc::{string::String, vec, vec::Vec};
 use core::ffi::c_void;
+use core::fmt;
 use core::ptr::{null, null_mut};
 
 use wince_sys::coredll::SetLastError;
@@ -12,7 +13,99 @@ use wince_sys::env::{FreeLibrary, GetProcAddressW, LoadLibraryW};
 use wince_sys::types::{DWORD, HANDLE};
 
 use crate::ffi::{WideCStr, WideCString};
-use crate::io::{Error, ErrorKind, Result};
+use crate::io::{self, ErrorKind};
+
+/// The failed certificate operation, its store, and the underlying I/O error.
+#[derive(Debug)]
+pub struct Error {
+    operation: &'static str,
+    target: Target,
+    source: io::Error,
+}
+
+pub type Result<T> = core::result::Result<T, Error>;
+
+impl Error {
+    /// The failing step, including the native call when applicable.
+    pub fn operation(&self) -> &'static str {
+        self.operation
+    }
+
+    pub fn location(&self) -> Option<Location> {
+        match self.target {
+            Target::Memory => None,
+            Target::Location(location) | Target::System(location, _) => Some(location),
+        }
+    }
+
+    /// The system store name for diagnostics, with unpaired UTF-16 replaced.
+    pub fn store_name(&self) -> Option<&str> {
+        match &self.target {
+            Target::System(_, name) => Some(name),
+            _ => None,
+        }
+    }
+
+    pub fn kind(&self) -> ErrorKind {
+        self.source.kind()
+    }
+
+    /// The original GetLastError value, if one was supplied by the OS.
+    pub fn raw_os_error(&self) -> Option<i32> {
+        self.source.raw_os_error()
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} for {}", self.operation, self.target)?;
+        match self.raw_os_error() {
+            Some(code) => write!(f, ": {:?} (native {:#010x})", self.kind(), code as u32),
+            None => write!(f, ": {}", self.source),
+        }
+    }
+}
+
+impl core::error::Error for Error {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
+/// Convert when propagating into an existing I/O result, retaining its native
+/// code and error kind. Use the certificate error for store and step context.
+impl From<Error> for io::Error {
+    fn from(error: Error) -> Self {
+        error.source
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Target {
+    Memory,
+    Location(Location),
+    System(Location, String),
+}
+
+impl Target {
+    fn error(&self, operation: &'static str, source: impl Into<io::Error>) -> Error {
+        Error {
+            operation,
+            target: self.clone(),
+            source: source.into(),
+        }
+    }
+}
+
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Memory => f.write_str("memory store"),
+            Self::Location(location) => write!(f, "{location}"),
+            Self::System(location, name) => write!(f, "{location}/{name:?}"),
+        }
+    }
+}
 
 struct Library(HANDLE);
 
@@ -34,24 +127,15 @@ struct Api {
 }
 
 impl Api {
-    fn load() -> Result<Self> {
+    fn load(target: &Target) -> Result<Self> {
         let path = WideCString::new(r"\Windows\crypt32.dll").unwrap();
         // SAFETY: path is a terminated UTF-16 string valid through the call.
         let module = unsafe { LoadLibraryW(path.as_ptr()) };
         if module.is_null() {
-            return Err(Error::last_os_error());
+            return Err(target.error("LoadLibraryW crypt32.dll", io::Error::last_os_error()));
         }
         let library = Library(module);
-        let lookup = |name| {
-            let name = WideCString::new(name).unwrap();
-            // SAFETY: the module reference and the terminated name are live.
-            let address = unsafe { GetProcAddressW(module, name.as_ptr()) };
-            if address.is_null() {
-                Err(Error::last_os_error())
-            } else {
-                Ok(address)
-            }
-        };
+        let lookup = |name| library.lookup(name, target);
         // SAFETY: each checked address is the named CE wincrypt.h export,
         // paired with its exact ABI. The owned module outlives all calls.
         Ok(unsafe {
@@ -71,12 +155,15 @@ impl Api {
             }
         })
     }
-    fn lookup(&self, name: &str) -> Result<*mut c_void> {
-        let name = WideCString::new(name).ok_or(ErrorKind::InvalidInput)?;
+}
+
+impl Library {
+    fn lookup(&self, name: &'static str, target: &Target) -> Result<*mut c_void> {
+        let wide = WideCString::new(name).expect("static export name");
         // SAFETY: the module and terminated name remain live during lookup.
-        let ptr = unsafe { GetProcAddressW(self.library.0, name.as_ptr()) };
+        let ptr = unsafe { GetProcAddressW(self.0, wide.as_ptr()) };
         if ptr.is_null() {
-            Err(Error::last_os_error())
+            Err(target.error(name, io::Error::last_os_error()))
         } else {
             Ok(ptr)
         }
@@ -99,12 +186,24 @@ impl Location {
     }
 }
 
+impl fmt::Display for Location {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::CurrentUser => "current-user",
+            Self::LocalMachine => "local-machine",
+        })
+    }
+}
+
 /// Enumerate names in one CryptoAPI location. Names retain their UTF-16 units.
 pub fn system_stores(location: Location) -> Result<Vec<WideCString>> {
-    let api = Api::load()?;
+    let target = Target::Location(location);
+    let api = Api::load(&target)?;
     // SAFETY: the named export has the CE CertEnumSystemStore signature.
     let enumerate = unsafe {
-        core::mem::transmute::<_, CertEnumSystemStore>(api.lookup("CertEnumSystemStore")?)
+        core::mem::transmute::<_, CertEnumSystemStore>(
+            api.library.lookup("CertEnumSystemStore", &target)?,
+        )
     };
     let mut list = StoreList {
         names: Vec::new(),
@@ -120,18 +219,16 @@ pub fn system_stores(location: Location) -> Result<Vec<WideCString>> {
             store_callback,
         )
     };
-    if let Some(error) = list.error {
-        return Err(error);
-    }
     if ok == 0 {
-        return Err(Error::last_os_error());
+        let error = io::Error::last_os_error();
+        return Err(target.error("CertEnumSystemStore", list.error.unwrap_or(error)));
     }
     Ok(list.names)
 }
 
 struct StoreList {
     names: Vec<WideCString>,
-    error: Option<Error>,
+    error: Option<io::Error>,
 }
 
 // CE may enter with SP % 8 == 4. Copy the fifth word from the original
@@ -206,7 +303,11 @@ pub struct Certificate<'a> {
     pub issuer: String,
 }
 
-fn display_name(name: CertGetNameStringW, context: PCCERT_CONTEXT, flags: DWORD) -> Result<String> {
+fn display_name(
+    name: CertGetNameStringW,
+    context: PCCERT_CONTEXT,
+    flags: DWORD,
+) -> io::Result<String> {
     // SAFETY: context is live throughout both calls and the second buffer
     // contains exactly the writable number of UTF-16 units passed to CE.
     let len = unsafe {
@@ -220,7 +321,7 @@ fn display_name(name: CertGetNameStringW, context: PCCERT_CONTEXT, flags: DWORD)
         )
     };
     if len == 0 {
-        return Err(Error::last_os_error());
+        return Err(io::Error::last_os_error());
     }
     if len > 4096 {
         return Err(ErrorKind::InvalidData.into());
@@ -237,7 +338,7 @@ fn display_name(name: CertGetNameStringW, context: PCCERT_CONTEXT, flags: DWORD)
         )
     };
     if written == 0 {
-        return Err(Error::last_os_error());
+        return Err(io::Error::last_os_error());
     }
     if written > len || units[written as usize - 1] != 0 {
         return Err(ErrorKind::InvalidData.into());
@@ -257,30 +358,77 @@ pub struct CertStore {
     api: Api,
     handle: HCERTSTORE,
     access: Access,
+    target: Target,
 }
 
 impl CertStore {
     /// Create an isolated store for certificate parsing and enumeration.
     pub fn memory() -> Result<Self> {
-        Self::open(CERT_STORE_PROV_MEMORY, 0, null(), Access::ReadWrite)
-    }
-
-    /// Open an existing named system store. This requests no store creation.
-    /// Access checks and provider availability are determined by the ROM.
-    pub fn system(name: &WideCStr, location: Location, access: Access) -> Result<Self> {
-        if name.as_slice().is_empty() {
-            return Err(ErrorKind::InvalidInput.into());
-        }
         Self::open(
-            CERT_STORE_PROV_SYSTEM_W,
-            location.flag() | CERT_STORE_OPEN_EXISTING_FLAG,
-            name.as_ptr().cast(),
-            access,
+            CERT_STORE_PROV_MEMORY,
+            0,
+            null(),
+            Access::ReadWrite,
+            Target::Memory,
+            "create memory store (CertOpenStore)",
         )
     }
 
-    fn open(provider: usize, mut flags: DWORD, arg: *const c_void, access: Access) -> Result<Self> {
-        let api = Api::load()?;
+    /// Open an existing named system store. Access and provider support depend
+    /// on the ROM. A missing store returns an error.
+    pub fn system(name: &WideCStr, location: Location, access: Access) -> Result<Self> {
+        Self::open_system(
+            name,
+            location,
+            access,
+            CERT_STORE_OPEN_EXISTING_FLAG,
+            "open existing system store (CertOpenStore)",
+        )
+    }
+
+    /// Create a new, empty named system store and return its writable handle.
+    /// CryptoAPI is asked to fail if the store already exists. The ROM controls
+    /// access and custom store support. This operation changes persistent state.
+    pub fn create_system(name: &WideCStr, location: Location) -> Result<Self> {
+        Self::open_system(
+            name,
+            location,
+            Access::ReadWrite,
+            CERT_STORE_CREATE_NEW_FLAG,
+            "create system store (CertOpenStore)",
+        )
+    }
+
+    fn open_system(
+        name: &WideCStr,
+        location: Location,
+        access: Access,
+        mode: DWORD,
+        operation: &'static str,
+    ) -> Result<Self> {
+        let target = Target::System(location, String::from_utf16_lossy(name.as_slice()));
+        if name.as_slice().is_empty() || name.as_slice().contains(&(b'\\' as u16)) {
+            return Err(target.error(operation, ErrorKind::InvalidInput));
+        }
+        Self::open(
+            CERT_STORE_PROV_SYSTEM_W,
+            location.flag() | mode,
+            name.as_ptr().cast(),
+            access,
+            target,
+            operation,
+        )
+    }
+
+    fn open(
+        provider: usize,
+        mut flags: DWORD,
+        arg: *const c_void,
+        access: Access,
+        target: Target,
+        operation: &'static str,
+    ) -> Result<Self> {
+        let api = Api::load(&target)?;
         if access == Access::ReadOnly {
             flags |= CERT_STORE_READONLY_FLAG;
         }
@@ -288,25 +436,51 @@ impl CertStore {
         // null for memory or a live, terminated UTF-16 store name for system.
         let handle = unsafe { (api.open)(provider as *const u8, 0, 0, flags, arg) };
         if handle.is_null() {
-            return Err(Error::last_os_error());
+            return Err(target.error(operation, io::Error::last_os_error()));
         }
         Ok(Self {
             api,
             handle,
             access,
+            target,
         })
+    }
+
+    /// Close this store and report a native close failure. Dropping a store
+    /// also releases its handle but cannot report errors.
+    pub fn close(mut self) -> Result<()> {
+        let handle = core::mem::replace(&mut self.handle, null_mut());
+        // SAFETY: this is the owned handle, and all contexts have been released.
+        let ok = unsafe {
+            SetLastError(0);
+            (self.api.close)(handle, 0)
+        };
+        if ok == 0 {
+            let error = io::Error::last_os_error();
+            let error = match error.raw_os_error() {
+                Some(0) => ErrorKind::Other.into(),
+                _ => error,
+            };
+            Err(self.target.error("CertCloseStore", error))
+        } else {
+            Ok(())
+        }
     }
 
     /// Import one public X.509 DER certificate with ADD_NEW disposition.
     /// A duplicate or policy denial returns the native error without replacing
     /// any existing certificate or properties.
     pub fn add_der(&mut self, der: &[u8]) -> Result<()> {
+        let error = |source| {
+            self.target
+                .error("CertAddEncodedCertificateToStore", source)
+        };
         if self.access == Access::ReadOnly {
-            return Err(ErrorKind::PermissionDenied.into());
+            return Err(error(ErrorKind::PermissionDenied.into()));
         }
-        let size = DWORD::try_from(der.len()).map_err(|_| ErrorKind::InvalidInput)?;
+        let size = DWORD::try_from(der.len()).map_err(|_| error(ErrorKind::InvalidInput.into()))?;
         if size == 0 {
-            return Err(ErrorKind::InvalidInput.into());
+            return Err(error(ErrorKind::InvalidInput.into()));
         }
         // SAFETY: the input is live for size bytes. No output context is
         // requested, and CryptoAPI copies the certificate on success.
@@ -321,7 +495,7 @@ impl CertStore {
             )
         };
         if ok == 0 {
-            Err(Error::last_os_error())
+            Err(error(io::Error::last_os_error()))
         } else {
             Ok(())
         }
@@ -348,17 +522,30 @@ impl CertStore {
     }
 
     /// Enumerate public DER plus subject and issuer display names.
-    pub fn inspect(&mut self, mut visit: impl FnMut(Certificate<'_>) -> Result<()>) -> Result<()> {
+    pub fn inspect(
+        &mut self,
+        mut visit: impl FnMut(Certificate<'_>) -> io::Result<()>,
+    ) -> Result<()> {
         // SAFETY: resolve only the documented Unicode export.
         let name = unsafe {
-            core::mem::transmute::<_, CertGetNameStringW>(self.api.lookup("CertGetNameStringW")?)
+            core::mem::transmute::<_, CertGetNameStringW>(
+                self.api
+                    .library
+                    .lookup("CertGetNameStringW", &self.target)?,
+            )
+        };
+        let target = &self.target;
+        let display = |context, flags| {
+            display_name(name, context, flags)
+                .map_err(|error| target.error("CertGetNameStringW", error))
         };
         self.visit_context(|ctx, der| {
             visit(Certificate {
                 der,
-                subject: display_name(name, ctx.ptr, 0)?,
-                issuer: display_name(name, ctx.ptr, CERT_NAME_ISSUER_FLAG)?,
-            })?;
+                subject: display(ctx.ptr, 0)?,
+                issuer: display(ctx.ptr, CERT_NAME_ISSUER_FLAG)?,
+            })
+            .map_err(|error| target.error("inspect callback", error))?;
             Ok(false)
         })?;
         Ok(())
@@ -367,16 +554,20 @@ impl CertStore {
     /// Remove one exact DER match. A missing match returns false.
     /// Callers must obtain confirmation before invoking this operation.
     pub fn remove_der(&mut self, expected: &[u8]) -> Result<bool> {
+        let target = &self.target;
+        let error = |source| target.error("CertDeleteCertificateFromStore", source);
         if self.access == Access::ReadOnly {
-            return Err(ErrorKind::PermissionDenied.into());
+            return Err(error(ErrorKind::PermissionDenied.into()));
         }
         if expected.is_empty() {
-            return Err(ErrorKind::InvalidInput.into());
+            return Err(error(ErrorKind::InvalidInput.into()));
         }
         // SAFETY: resolve only the documented context-consuming export.
         let delete = unsafe {
             core::mem::transmute::<_, CertDeleteCertificateFromStore>(
-                self.api.lookup("CertDeleteCertificateFromStore")?,
+                self.api
+                    .library
+                    .lookup("CertDeleteCertificateFromStore", target)?,
             )
         };
         self.visit_context(|ctx, der| {
@@ -387,7 +578,7 @@ impl CertStore {
             // SAFETY: the byte view is no longer used and CE consumes the
             // owned context even on failure. Clearing ptr prevents a double free.
             if unsafe { delete(ptr) } == 0 {
-                Err(Error::last_os_error())
+                Err(error(io::Error::last_os_error()))
             } else {
                 Ok(true)
             }
@@ -395,7 +586,7 @@ impl CertStore {
     }
 
     fn visit_context(
-        &mut self,
+        &self,
         mut visit: impl FnMut(&mut Context, &[u8]) -> Result<bool>,
     ) -> Result<bool> {
         let mut context = Context {
@@ -411,18 +602,20 @@ impl CertStore {
                 (self.api.enumerate)(self.handle, previous)
             };
             if context.ptr.is_null() {
-                let error = Error::last_os_error();
+                let error = io::Error::last_os_error();
                 return if error.raw_os_error() == Some(CRYPT_E_NOT_FOUND as i32) {
                     Ok(false)
                 } else {
-                    Err(error)
+                    Err(self.target.error("CertEnumCertificatesInStore", error))
                 };
             }
             // SAFETY: CryptoAPI returned a live initialized CERT_CONTEXT.
             let cert = unsafe { &*context.ptr };
             let size = cert.cbCertEncoded as usize;
             if cert.pbCertEncoded.is_null() || size == 0 || size > isize::MAX as usize {
-                return Err(ErrorKind::InvalidData.into());
+                return Err(self
+                    .target
+                    .error("CertEnumCertificatesInStore", ErrorKind::InvalidData));
             }
             // SAFETY: CE owns size readable bytes for the context lifetime.
             // Rust borrows them only during this callback.
@@ -438,7 +631,9 @@ impl Drop for CertStore {
     fn drop(&mut self) {
         // SAFETY: the handle is owned, all contexts were released, and the
         // module remains loaded through the call.
-        unsafe { (self.api.close)(self.handle, 0) };
+        if !self.handle.is_null() {
+            unsafe { (self.api.close)(self.handle, 0) };
+        }
     }
 }
 

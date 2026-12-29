@@ -55,7 +55,7 @@
     {
       "family": "CE public certificate stores",
       "implementation": "ce_extension",
-      "scope": "Dynamic CRYPT32 loading, memory stores, open-existing named system stores, public DER import and enumeration. Store membership is independent of loader and CAB installer authorization. See docs/signing.md for the loader and provisioning matrix.",
+      "scope": "Dynamic CRYPT32 loading, memory stores, explicit create-new and open-existing named system stores, and public DER import, enumeration and removal. The CERF result predates the create-new path and extended memory test. See docs/certificate-manager.md for physical ROOT and memory observations and pending custom-store checks.",
       "tests": ["certificates.memory_store.v1"],
       "verification": {
         "audit": "A",
