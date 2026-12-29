@@ -66,13 +66,12 @@ and the leaf, and keep CA credentials offline when signing artifacts. The
 initial backend supports public certificate import and export in PEM or DER.
 Imported entries hold only a public certificate.
 
-### Project signing configuration
+### Project configuration
 
 Use the same existing host directory across independent checkouts. Copy
 [.env.example](../.env.example) to `.env` in the directory where you run
 `cargo-wince`, normally the project root. `.env` files are ignored by Git.
-The CLI reads only that directory's file and only the signing configuration
-keys. Values are literal, can be quoted, and support full-line comments.
+The CLI reads that directory's file and recognizes the keys below. Values are literal, can be quoted, and support full-line comments.
 The keystore also accepts a leading `~/`. Use an absolute path after that
 expansion. The file is never executed as a shell script.
 
@@ -84,6 +83,10 @@ For each setting, precedence is CLI flag, process environment, local
 | Keystore | `--signing-home` | `WINCE_SIGNING_HOME`, with `WINCE_SIGN_KEYSTORE` as a compatibility alias | Required for keystore operations |
 | Signer | `sign --identity` or `build --sign-with` | `WINCE_SIGNING_IDENTITY` | Required for signing |
 | Profile | `--profile` or `build --sign-profile` | `WINCE_SIGNING_PROFILE` | `modern` |
+| Device deployment directory | `cert-manager-shortcuts --device-dir` | `WINCE_DEVICE_DEPLOY_DIR` | Required for Certificate Manager shortcuts |
+
+Use an absolute CE path such as `\WinceTrust` for the deployment directory.
+The parser preserves its backslashes as written.
 
 Within each configuration layer, the new home name takes precedence over
 the alias. The process environment alias still wins over a project-local

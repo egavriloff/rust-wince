@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::path::PathBuf;
 use std::{env, fs, io};
 
@@ -8,7 +9,9 @@ const LEGACY_HOME: &str = "WINCE_SIGN_KEYSTORE";
 const IDENTITY: &str = "WINCE_SIGNING_IDENTITY";
 const PROFILE: &str = "WINCE_SIGNING_PROFILE";
 
-pub(super) struct Config(BTreeMap<String, String>);
+const DEVICE_DEPLOY_DIR: &str = "WINCE_DEVICE_DEPLOY_DIR";
+
+pub(crate) struct Config(BTreeMap<String, String>);
 
 impl Config {
     pub fn load() -> Result<Self, String> {
@@ -30,6 +33,14 @@ impl Config {
             })
     }
 
+    pub fn device_deploy_dir(&self, explicit: Option<&str>) -> Result<String, String> {
+        self.resolve(explicit, &[DEVICE_DEPLOY_DIR])
+            .ok_or("Set --device-dir or WINCE_DEVICE_DEPLOY_DIR")?
+            .into_string()
+            .map_err(|_| format!("{DEVICE_DEPLOY_DIR} must be UTF-8"))
+    }
+
+    #[cfg(unix)]
     pub fn home(&self, explicit: Option<&str>) -> Result<PathBuf, String> {
         let path = PathBuf::from(
             self.resolve(explicit, &[HOME, LEGACY_HOME])
@@ -43,6 +54,7 @@ impl Config {
         }
     }
 
+    #[cfg(unix)]
     pub fn identity(&self, explicit: Option<&str>) -> Result<String, String> {
         self.resolve(explicit, &[IDENTITY])
             .ok_or("Set --identity/--sign-with or WINCE_SIGNING_IDENTITY")?
@@ -50,13 +62,14 @@ impl Config {
             .map_err(|_| format!("{IDENTITY} must be UTF-8"))
     }
 
-    pub fn profile(&self, explicit: Option<&str>) -> Result<super::Profile, String> {
+    #[cfg(unix)]
+    pub fn profile(&self, explicit: Option<&str>) -> Result<crate::signing::Profile, String> {
         match self.resolve(explicit, &[PROFILE]) {
             Some(value) => value
                 .to_str()
                 .ok_or_else(|| format!("{PROFILE} must be UTF-8"))?
                 .parse(),
-            None => Ok(super::Profile::default()),
+            None => Ok(crate::signing::Profile::default()),
         }
     }
 }
@@ -70,7 +83,7 @@ fn parse(contents: &str) -> Result<BTreeMap<String, String>, String> {
         let key = key.trim();
         // Keep password file selection process-only. Never source project code
         // or copy values from .env into the process environment.
-        if ![HOME, LEGACY_HOME, IDENTITY, PROFILE].contains(&key) {
+        if ![HOME, LEGACY_HOME, IDENTITY, PROFILE, DEVICE_DEPLOY_DIR].contains(&key) {
             continue;
         }
         let value = value.trim();

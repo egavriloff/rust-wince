@@ -5,6 +5,8 @@ use std::process::{Command, ExitCode};
 mod asm;
 mod atomics;
 mod builtins;
+mod config;
+mod shortcut;
 #[cfg(unix)]
 mod signing;
 
@@ -145,12 +147,15 @@ fn execute() -> Result<(), String> {
         Some("build") => {}
         #[cfg(unix)]
         Some(command @ ("cert" | "sign" | "verify")) => return signing::execute(command, args),
-        #[cfg(unix)]
+        Some("shortcut") => return shortcut::execute(args),
+        Some("cert-manager-shortcuts") => return shortcut::cert_manager(args),
         Some("--help" | "help") => {
             println!(
                 "cargo wince build -p <package> --release [--hi-res] [--signed-out <path> [--sign-with <identity>] [--sign-profile <profile>] [--signing-home <directory>]]"
             );
-            println!("cargo wince build-builtins\n{}", signing::USAGE);
+            println!("cargo wince build-builtins\n{}", shortcut::USAGE);
+            #[cfg(unix)]
+            println!("{}", signing::USAGE);
             return Ok(());
         }
         Some("build-builtins") => {

@@ -76,6 +76,19 @@ executables, DLLs and Microsoft CABs. The [signing guide](docs/signing.md) cover
 external key storage, build integration, Windows Mobile trust bootstrap and
 device validation.
 
+Use `cargo wince shortcut` to generate a Windows CE text shortcut from a
+host output path, an absolute device executable path and individual arguments.
+
+```sh
+cargo wince shortcut 'Open Notes.lnk' '\Program Files\Notes.exe' '\My Documents\Notes.txt'
+```
+
+The command writes or replaces the output `.lnk` with a decimal character count,
+`#`, and the quoted command. It accepts ASCII single-line arguments and up to
+255 characters in the encoded command. Supply arguments as separate shell
+words, including any leading dashes. [CE shortcut format](https://developer.toradex.com/windows-ce/knowledge-base/shortcut/),
+[Windows CE target buffer and path quoting](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa453680(v=msdn.10)).
+
 ### Host checks and editor setup
 
 Open the repository root in Zed or another rust-analyzer editor. Keep Cargo on

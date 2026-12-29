@@ -1,15 +1,14 @@
 //! Host-only signing commands. The backend owns all cryptographic operations.
 mod authenticode;
 mod backend;
-mod config;
 mod storage;
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 
+use crate::config::Config;
 use backend::{Authenticode, OpenSsl, SigningTools};
-use config::Config;
 use storage::KeyStore;
 
 pub const USAGE: &str = "\
