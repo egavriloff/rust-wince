@@ -91,6 +91,7 @@ fn regenerates_all_manager_links_with_config_precedence() {
             "Import Test Certificate",
             format!("import user WinceTest {fixture}"),
         ),
+        ("Create Test Store", "create-store user WinceTest".into()),
         ("List Test Store", "list user WinceTest".into()),
         (
             "Remove Test Certificate",

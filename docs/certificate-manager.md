@@ -10,6 +10,7 @@ X.509 DER. Use the existing host CLI to convert or inspect PEM and DER.
 | --- | --- |
 | `stores` | Enumerate system store names separately for current user and local machine |
 | `diagnostics` | Report the raw `CeGetCurrentTrust` value when available |
+| `create-store <user\|machine> <store>` | Explicitly create a new system store, then close and reopen it to check access |
 | `list <user\|machine> <store>` | List subject, issuer, DER size and current enumeration index |
 | `export <user\|machine> <store> <index> <new.der>` | Write one public certificate to a new file. A write failure may leave partial output. |
 | `import <user\|machine> <store> <file.der>` | Add one public certificate to an existing store. Duplicates are errors. |
@@ -44,7 +45,10 @@ XML requests, test fixture and checksums are in `target/wm6-trust`.
 The device needs only the public materials. The CA PEM is the host
 verification anchor. The provisioning request pins the **leaf** directly.
 
-## Bootstrap with the authorized desktop channel
+## Deferred execution-trust procedure
+
+Keep this procedure for a separately authorized test. The `WinceTest`
+validation uses the existing device policy and leaves the installed Root CA in place.
 
 Windows Mobile has separate Privileged and Unprivileged Execution Trust
 Authorities and a separate SPC publisher store used for CAB/CPF installation.
@@ -95,13 +99,16 @@ uses the following setting, with literal backslashes.
 WINCE_DEVICE_DEPLOY_DIR=\WinceTrust
 ```
 
-From the project root, refresh the shortcuts, this guide and the SHA-256
-manifest in the existing host bundle. The command uses the public materials
-already in the bundle and only builds the host tool if Cargo needs to.
+From the project root, refresh the shortcuts, this guide, the SHA-256
+manifest and `target/wm6-trust-public.zip`. The script packages the existing
+public materials in `target/wm6-trust` and only builds the host tool if Cargo
+needs to. It uses `shasum` and Info-ZIP `zip`. For another output location,
+pass the bundle directory and optionally the ZIP path as positional arguments.
 
 ```sh
 bash tools/refresh-wm6-trust.sh
 (cd target/wm6-trust && shasum -a 256 -c SHA256SUMS)
+unzip -t target/wm6-trust-public.zip
 ```
 
 To target a different device directory for one refresh, set the process
@@ -122,7 +129,7 @@ cargo run --offline --locked -p cargo-wince -- cert-manager-shortcuts target/wm6
 ```
 
 Copy `cert-manager-signed.exe`, `disposable-test.der`,
-`wince-development-ca.der` and the ten `.lnk` files from the verified host
+`wince-development-ca.der` and the eleven `.lnk` files from the verified host
 bundle to the configured directory on the device. Keep the provisioning XML
 on the desktop for separately authorized tests. Refreshing the bundle
 requires no device connection or signing credentials.
@@ -135,55 +142,75 @@ requires no device connection or signing credentials.
 | List User ROOT | Inspect current-user ROOT |
 | Memory Test | Import, inspect and remove the disposable certificate in memory |
 | Import Root CA | Import the permanent development CA into local-machine ROOT |
+| Create Test Store | Explicitly create and reopen the new current-user `WinceTest` system store |
 | Import Test Certificate | Import the disposable DER into current-user `WinceTest` |
 | List Test Store | Inspect current-user `WinceTest` |
 | Remove Test Certificate | Remove the exact disposable DER from current-user `WinceTest` after confirmation |
 | Remove Root CA | Remove the exact CA DER from local-machine ROOT after confirmation |
 
-The persistent fixture shortcuts require an existing writable, non-trust
-system store named `WinceTest` under the current user. Confirm its existence
-and purpose with the management operator before testing. Both removal
-commands compare the exact input DER and default the Yes/No prompt to No.
-Machine ROOT import is an explicit operator action. Execution-store
-provisioning is a separate desktop procedure.
+## Why WinceTest must exist before import
 
-## Physical-device results and pending validation
+`CertStore::system` passes the Unicode system provider and the requested
+location with `CERT_STORE_OPEN_EXISTING_FLAG` (0x4000). Read-only opens
+add `CERT_STORE_READONLY_FLAG` (0x8000). List, export, import and remove
+all use open-only semantics, so a mistyped store name fails without creating
+a store. `CertStore::create_system` uses the same provider with
+`CERT_STORE_CREATE_NEW_FLAG` (0x2000) and write access. CE documents a
+failure when the store already exists. The manager closes the create handle
+and reopens the store with the open-only flag to check that it is accessible
+by name. The ROM controls custom-store support and permissions.
+[Windows CE CertOpenStore provider and flags](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms883897(v=msdn.10)),
+[Windows CE 5.0 system store creation](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms937684(v=msdn.10)),
+[Microsoft flag constants](https://source.dot.net/System.Security.Cryptography/src/runtime/src/libraries/Common/src/Interop/Windows/Crypt32/Interop.CertStoreFlags.cs.html).
 
-The operator reported these results on the HP iPAQ 214 reference device
+The original persistent import reported `NotFound (os error 2) (native
+0x00000002)`. A missing current-user `WinceTest` is consistent with the
+open-only flag. The old message could also have come from the earlier DER
+file open, and the CE provider can propagate native errors. The new
+manager identifies the command and file path, and the certificate API
+reports the failing step, store location and name, and original native
+code when present. A failed open never triggers a create attempt.
+
+## Confirmed physical-device results
+
+The operator reported the following on the HP iPAQ 214 reference device
 (PXA310, Windows Mobile 6 Classic, CE 5.2). The exact ROM build and on-device
-file hash were not recorded. The host bundle EXE digest is recorded below.
+file hash were not recorded. The prior public bundle EXE digest is below.
 
-- The signed Certificate Manager launched. `CeGetCurrentTrust` returned
-  `2 (OEM_CERTIFY_TRUST)` for that process.
-- System ROOT enumeration and the Memory Test passed. The memory test
-  exercised import, inspection and exact removal.
-- Both original shortcuts initially failed because their hardcoded paths
-  did not match the device. `List Machine ROOT.lnk` and `Memory Test.lnk`
-  passed after the executable and certificate paths were corrected manually.
+- The signed manager launched and `CeGetCurrentTrust` returned
+  `2 (OEM_CERTIFY_TRUST)` for that process. Machine ROOT enumeration worked.
+- The two original shortcuts required manual path corrections. The operator
+  subsequently confirmed that the regenerated shortcuts launched with the
+  configured `\WinceTrust` paths.
+- Importing the permanent CA into `machine/ROOT` succeeded. The stock
+  Windows Mobile certificate manager showed subject `wince-development-ca`,
+  self-signed issuer, and validity from 2026-12-29 through 2036-12-26. The
+  certificate remained present after a soft reset.
+- Memory certificate import, inspection and exact removal passed. Persistent
+  disposable import into `user/WinceTest` failed with native `0x00000002`.
 
-The regenerated shortcuts still need a device run. Persistent store writes,
-exact-removal confirmation and rollback, and the effect of execution-trust
-provisioning also remain pending. A trust value of 2 reports the observed
-process state. Establishing what authorized the launch requires policy and
-before/after evidence under the authorized desktop procedure above.
+## Pending on-device WinceTest validation
 
-1. For the persistent fixture, first list `WinceTest` and establish that the
-   exact fixture is absent. Import it, list it from a new process and try a
+1. Deploy the refreshed signed EXE and shortcuts. Run **Memory Test** to
+   verify that the disposable DER is readable. Run **List Test Store**
+   before creation and record its full error if the store is absent.
+2. Run **Create Test Store** if the dedicated current-user store is absent.
+   Run **List Test Store** in a new process and confirm the store is empty
+   before importing. Try creation again and require a failure while the
+   existing store stays accessible. If creation or reopening fails, record
+   the failing step, native code and ROM build. Keep the fixture in memory
+   until a writable, non-trust store is confirmed.
+3. Run **Import Test Certificate**, list it from a new process and try a
    duplicate import. Use `export user WinceTest <index> <new.der>` to verify
-   exact bytes and rejection of an existing output. At removal, verify that
-   No retains it and Yes removes it, then list again from a new process. If
-   no writable `WinceTest` is available, record the native error or missing
-   store and retain the memory-test result.
-2. Test the dedicated machine ROOT actions only when authorized. Verify the
-   CA fingerprint above, record whether the CA was already present, and
-   list the store after import. If this test added it, use the exact CA
-   removal shortcut and list ROOT again to confirm rollback.
-3. For execution trust, launch the identical EXE before and after the
-   separately authorized Normal-store procedure above. Record whether each
-   launch allowed, prompted or denied execution and the trust value when it
-   launched. Roll back the Normal entry if this test added it, then repeat
-   the launch observation. Record ROM build, EXE SHA-256, store, policy
-   query, prompt, trust value, native error and rollback result.
+   exact bytes and rejection of an existing output. After a soft reset, list
+   the fixture again. Run **Remove Test Certificate**, verify that No
+   retains it and Yes removes it, then list again from a new process.
+   Both removal commands match exact input DER bytes and default to No.
+4. Use **List Machine ROOT** for read-only inspection of the already
+   installed CA. Leave that CA and device security settings in place.
+   Execution-trust validation remains deferred. The observed value of 2
+   describes the current process. The authorized before/after procedure is
+   needed to determine which policy or store authorized the launch.
 
 ## Build and verification record
 
@@ -209,8 +236,8 @@ use `cargo wince sign` and `cargo wince verify --trust`, both with
   The signed PE SHA-256 is
   `127caa6e68307d69e0fd1be6314edac3d0a8f46da20ddfc2f6019ca4d9437886`.
   The existing CLI returned `signature=valid` and `host_trust=trusted`.
-- No CERF run of the signed manager has been recorded. The physical iPAQ
-  observations and remaining device checks are listed above.
+- Those build and host-trust results apply to the prior signed artifact.
+  No CERF run of that signed manager has been recorded.
 
 ### Shortcut refresh verification
 
@@ -224,3 +251,27 @@ use `cargo wince sign` and `cargo wince verify --trust`, both with
 - The deployment changes are host-only. The signed CE binary is the existing
   build identified above. CERF and physical runs of the regenerated shortcuts
   remain pending.
+
+### Explicit-store build and verification
+
+- The isolated pinned SDK run used source
+  `d11e66f45045255cb49eb245dca3a6e5ea7aa28726fcb3c1e6090be7f466fad1-dirty`
+  with the store changes in `48cb3a8`. The build ID is
+  `88caf9fff50411767df7e109300458f3ed9ebcf2b939e8a1e6512eb3f6fe84f2`.
+  It used the image above, Rust/Cargo 1.100.1 and clang-16.
+- `make test-host` passed 92 Rust cases, eight Python cases and seven
+  expected type rejections. The host CryptoAPI fixture checks the exact
+  create, open and read-only flags, duplicate rejection, handle release and
+  preservation of the original native error. The SDK's bundled
+  `wincrypt.h` omits the low-word store flag macros. The existing C
+  declarations and CRYPT32 library symbols were checked separately.
+- The all-example CE build and compatibility runner linked in
+  `target/cert-store-check.YI23oopV`. The fresh manager is ARM PE32,
+  subsystem 9, entry RVA 0x1000 with COREDLL as its only static import.
+  Emitted ARM assembly contains both the create-only and open-only flags.
+  The pinned compiler emitted its existing `strict-align` feature warning.
+- Signed EXE SHA-256
+  `7257d8edb92099935caec9b8f388f0eb54228d30bca67704fde70796e514822d`.
+  Host verification returned `signature=valid` and `host_trust=trusted`.
+  The embedded leaf DER matched the prior public leaf byte for byte.
+  CERF and physical runs of this new executable remain pending.

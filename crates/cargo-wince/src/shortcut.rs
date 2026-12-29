@@ -99,6 +99,7 @@ pub fn cert_manager(args: impl Iterator<Item = String>) -> Result<(), String> {
     fs::create_dir_all(output).map_err(|error| format!("Create {}: {error}", output.display()))?;
     for (name, contents) in shortcuts {
         write_shortcut(&output.join(name), &contents)?;
+        println!("{name}");
     }
     Ok(())
 }
@@ -115,7 +116,7 @@ fn cert_manager_links(directory: &str) -> Result<Vec<(&'static str, String)>, St
     let ca = format!(r"{directory}\wince-development-ca.der");
     let fixture = format!(r"{directory}\disposable-test.der");
 
-    let commands: [(&str, &[&str]); 10] = [
+    let commands: [(&str, &[&str]); 11] = [
         ("Diagnostics.lnk", &["diagnostics"]),
         ("List Stores.lnk", &["stores"]),
         ("List Machine ROOT.lnk", &["list", "machine", "ROOT"]),
@@ -125,6 +126,10 @@ fn cert_manager_links(directory: &str) -> Result<Vec<(&'static str, String)>, St
         (
             "Import Test Certificate.lnk",
             &["import", "user", "WinceTest", &fixture],
+        ),
+        (
+            "Create Test Store.lnk",
+            &["create-store", "user", "WinceTest"],
         ),
         ("List Test Store.lnk", &["list", "user", "WinceTest"]),
         (
