@@ -4,6 +4,10 @@ set -euo pipefail
 cli=${1:?cargo-wince binary required}
 exe=${2:?ARM diagnostic executable required}
 dll=${3:?ARM test DLL required}
+# Resolve fixtures before the configuration tests change working directory.
+cli="$(cd "$(dirname "$cli")" && pwd)/$(basename "$cli")"
+dll="$(cd "$(dirname "$dll")" && pwd)/$(basename "$dll")"
+unset WINCE_SIGNING_HOME WINCE_SIGNING_IDENTITY WINCE_SIGNING_PROFILE
 for tool in openssl osslsigncode gcab python3; do command -v "$tool" >/dev/null; done
 openssl version
 osslsigncode --version
@@ -99,4 +103,35 @@ for input in "$dll" "$scratch/package.cab"; do
     expect 1 'selected profile' verify "$signed"
     expect 0 'host_trust=trusted' verify "$signed" --trust "$scratch/legacy.pem" --profile legacy-ce-sha1
 done
+mkdir "$scratch/project-one" "$scratch/project-two"
+for project in project-one project-two; do
+    cat > "$scratch/$project/.env" <<EOF
+WINCE_SIGNING_HOME="$WINCE_SIGN_KEYSTORE"
+WINCE_SIGNING_IDENTITY=legacy
+WINCE_SIGNING_PROFILE=legacy-ce-sha1
+WINCE_SIGN_PASSWORD_FILE=/ignored-project-password
+EOF
+    cd "$scratch/$project"
+    (
+        unset WINCE_SIGN_KEYSTORE
+        expect 0 'Signed' sign "$dll" "$scratch/$project.dll"
+    )
+    cases=$((cases + 1))
+    expect 0 'host_trust=trusted' verify "$scratch/$project.dll" --trust "$scratch/legacy.pem"
+done
+cp .env "$scratch/config-original"
+printf '%s\n' 'WINCE_SIGNING_HOME=/absent-keystore' 'WINCE_SIGNING_IDENTITY=missing' 'WINCE_SIGNING_PROFILE=invalid' > .env
+WINCE_SIGNING_IDENTITY=legacy WINCE_SIGNING_PROFILE=legacy-ce-sha1 \
+    expect 0 'Signed' sign "$dll" "$scratch/env.dll"
+WINCE_SIGNING_HOME=/absent WINCE_SIGNING_IDENTITY=missing WINCE_SIGNING_PROFILE=invalid \
+    expect 0 'Signed' sign "$dll" "$scratch/cli.dll" --signing-home "$WINCE_SIGN_KEYSTORE" --identity legacy --profile legacy-ce-sha1
+WINCE_SIGNING_HOME="$WINCE_SIGN_KEYSTORE" WINCE_SIGN_KEYSTORE=/absent \
+    expect 0 '' cert export legacy "$scratch/env-home.pem"
+cp "$scratch/config-original" .env
+printf 'WINCE_SIGN_PASSWORD_FILE=%s\n' "$WINCE_SIGN_PASSWORD_FILE" >> .env
+(
+    unset WINCE_SIGN_PASSWORD_FILE WINCE_SIGN_KEYSTORE
+    expect 1 'Set WINCE_SIGN_PASSWORD_FILE' sign "$dll" "$scratch/no-password.dll"
+)
+cases=$((cases + 1))
 printf '%s signing CLI cases passed\n' "$cases"

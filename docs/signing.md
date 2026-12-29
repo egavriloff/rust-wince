@@ -66,6 +66,36 @@ and the leaf, and keep CA credentials offline when signing artifacts. The
 initial backend supports public certificate import and export in PEM or DER.
 Imported entries hold only a public certificate.
 
+### Project signing configuration
+
+Use the same existing host directory across independent checkouts. Copy
+[.env.example](../.env.example) to `.env` in the directory where you run
+`cargo-wince`, normally the project root. `.env` files are ignored by Git.
+The CLI reads only that directory's file and only the signing configuration
+keys. Values are literal, can be quoted, and support full-line comments.
+The keystore also accepts a leading `~/`. Use an absolute path after that
+expansion. The file is never executed as a shell script.
+
+For each setting, precedence is CLI flag, process environment, local
+`.env`, then the existing default.
+
+| Setting | CLI | Environment or .env | Default |
+| --- | --- | --- | --- |
+| Keystore | `--signing-home` | `WINCE_SIGNING_HOME`, with `WINCE_SIGN_KEYSTORE` as a compatibility alias | Required for keystore operations |
+| Signer | `sign --identity` or `build --sign-with` | `WINCE_SIGNING_IDENTITY` | Required for signing |
+| Profile | `--profile` or `build --sign-profile` | `WINCE_SIGNING_PROFILE` | `modern` |
+
+Within each configuration layer, the new home name takes precedence over
+the alias. The process environment alias still wins over a project-local
+new name. Certificate generation, import and export retain their explicit
+positional identity. A build signs only when `--signed-out` is supplied.
+Neither configured defaults nor a plain Cargo build turns signing on.
+
+Supply `WINCE_SIGN_PASSWORD_FILE` and, for CA issuance,
+`WINCE_SIGN_ISSUER_PASSWORD_FILE` through the process environment. Keep
+both credentials and their file settings out of `.env`. The existing
+private-path checks still apply to the store, key and password files.
+
 Example on a signing host with the current `cargo-wince` on `PATH`:
 
 ```sh
@@ -268,3 +298,9 @@ run `00028591` (the earlier build embedded the same DER fixture), with JSONL SHA
 Trusted execution, installable CAB policy, persistent store writes, and
 privileged authorization remain unverified. The CERF run did not provision
 execution or SPC trust. Physical iPAQ testing is pending.
+
+## Certificate Manager follow-up
+
+See the [certificate manager and WM6 bootstrap guide](certificate-manager.md)
+for the signed utility, permanent public identity, provisioning requests
+and physical acceptance procedure.

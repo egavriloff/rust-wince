@@ -20,3 +20,9 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&CertOpenStore), Open), "
 _Static_assert(__builtin_types_compatible_p(__typeof__(&CertCloseStore), Close), "close ABI");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&CertEnumCertificatesInStore), Enumerate), "enumerate ABI");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&CertFreeCertificateContext), Free), "free ABI");
+
+typedef BOOL (WINAPI *Delete)(PCCERT_CONTEXT);
+typedef DWORD (WINAPI *Name)(PCCERT_CONTEXT,DWORD,DWORD,void *,LPWSTR,DWORD);
+_Static_assert(__builtin_types_compatible_p(__typeof__(&CertDeleteCertificateFromStore), Delete), "delete ABI");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&CertGetNameStringW), Name), "name ABI");
+_Static_assert(CERT_NAME_SIMPLE_DISPLAY_TYPE == 4, "display name type");

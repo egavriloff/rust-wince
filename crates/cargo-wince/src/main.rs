@@ -148,7 +148,7 @@ fn execute() -> Result<(), String> {
         #[cfg(unix)]
         Some("--help" | "help") => {
             println!(
-                "cargo wince build -p <package> --release [--hi-res] [--sign-with <identity> --signed-out <path> [--sign-profile <profile>]]"
+                "cargo wince build -p <package> --release [--hi-res] [--signed-out <path> [--sign-with <identity>] [--sign-profile <profile>] [--signing-home <directory>]]"
             );
             println!("cargo wince build-builtins\n{}", signing::USAGE);
             return Ok(());
@@ -171,7 +171,7 @@ fn execute() -> Result<(), String> {
     let mut high_resolution = false;
 
     #[cfg(unix)]
-    let (mut identity, mut signed_out, mut profile) = (None, None, None);
+    let (mut identity, mut signed_out, mut profile, mut signing_home) = (None, None, None, None);
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -181,11 +181,12 @@ fn execute() -> Result<(), String> {
             "--release" => {}
             "--hi-res" => high_resolution = true,
             #[cfg(unix)]
-            "--sign-with" | "--signed-out" | "--sign-profile" => {
+            "--sign-with" | "--signed-out" | "--sign-profile" | "--signing-home" => {
                 let slot = match arg.as_str() {
                     "--sign-with" => &mut identity,
                     "--signed-out" => &mut signed_out,
-                    _ => &mut profile,
+                    "--sign-profile" => &mut profile,
+                    _ => &mut signing_home,
                 };
                 if slot.is_some() {
                     return Err(format!("Duplicate option {arg}"));
@@ -218,17 +219,20 @@ fn execute() -> Result<(), String> {
 
     #[cfg(unix)]
     {
-        if identity.is_some() != signed_out.is_some() || (profile.is_some() && identity.is_none()) {
-            return Err("Build signing requires --sign-with and --signed-out".to_owned());
+        if signed_out.is_none()
+            && (identity.is_some() || profile.is_some() || signing_home.is_some())
+        {
+            return Err("Build signing options require --signed-out".to_owned());
         }
-        let profile = profile
-            .as_deref()
-            .map(str::parse)
-            .transpose()?
-            .unwrap_or_default();
         let executable = build(&package, high_resolution)?;
-        if let Some((id, output)) = identity.zip(signed_out) {
-            signing::sign(&executable, Path::new(&output), &id, profile)?;
+        if let Some(output) = signed_out {
+            signing::sign(
+                &executable,
+                Path::new(&output),
+                identity.as_deref(),
+                profile.as_deref(),
+                signing_home.as_deref(),
+            )?;
         }
     }
     #[cfg(not(unix))]

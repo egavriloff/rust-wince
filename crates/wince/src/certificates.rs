@@ -2,6 +2,7 @@
 //! Windows Mobile installation and execution authorization depend on the ROM
 //! security policy, the specific store, and the caller's security role.
 
+use alloc::{string::String, vec, vec::Vec};
 use core::ffi::c_void;
 use core::ptr::{null, null_mut};
 
@@ -24,7 +25,7 @@ impl Drop for Library {
 }
 
 struct Api {
-    _library: Library,
+    library: Library,
     open: CertOpenStore,
     close: CertCloseStore,
     enumerate: CertEnumCertificatesInStore,
@@ -66,9 +67,19 @@ impl Api {
                 add: core::mem::transmute::<_, CertAddEncodedCertificateToStore>(lookup(
                     "CertAddEncodedCertificateToStore",
                 )?),
-                _library: library,
+                library,
             }
         })
+    }
+    fn lookup(&self, name: &str) -> Result<*mut c_void> {
+        let name = WideCString::new(name).ok_or(ErrorKind::InvalidInput)?;
+        // SAFETY: the module and terminated name remain live during lookup.
+        let ptr = unsafe { GetProcAddressW(self.library.0, name.as_ptr()) };
+        if ptr.is_null() {
+            Err(Error::last_os_error())
+        } else {
+            Ok(ptr)
+        }
     }
 }
 
@@ -77,6 +88,161 @@ impl Api {
 pub enum Location {
     CurrentUser,
     LocalMachine,
+}
+
+impl Location {
+    fn flag(self) -> DWORD {
+        match self {
+            Self::CurrentUser => CERT_SYSTEM_STORE_CURRENT_USER,
+            Self::LocalMachine => CERT_SYSTEM_STORE_LOCAL_MACHINE,
+        }
+    }
+}
+
+/// Enumerate names in one CryptoAPI location. Names retain their UTF-16 units.
+pub fn system_stores(location: Location) -> Result<Vec<WideCString>> {
+    let api = Api::load()?;
+    // SAFETY: the named export has the CE CertEnumSystemStore signature.
+    let enumerate = unsafe {
+        core::mem::transmute::<_, CertEnumSystemStore>(api.lookup("CertEnumSystemStore")?)
+    };
+    let mut list = StoreList {
+        names: Vec::new(),
+        error: None,
+    };
+    // SAFETY: enumeration is synchronous. Null location data and no relocate
+    // flag request local UTF-16 names. The callback has exclusive access to list.
+    let ok = unsafe {
+        enumerate(
+            location.flag(),
+            null_mut(),
+            (&mut list as *mut StoreList).cast(),
+            store_callback,
+        )
+    };
+    if let Some(error) = list.error {
+        return Err(error);
+    }
+    if ok == 0 {
+        return Err(Error::last_os_error());
+    }
+    Ok(list.names)
+}
+
+struct StoreList {
+    names: Vec<WideCString>,
+    error: Option<Error>,
+}
+
+// CE may enter with SP % 8 == 4. Copy the fifth word from the original
+// SP onto an aligned Rust call frame, preserving r4-r11 and the return state.
+#[cfg(target_arch = "arm")]
+#[unsafe(naked)]
+unsafe extern "system" fn store_callback(
+    _: *const c_void,
+    _: DWORD,
+    _: *mut c_void,
+    _: *mut c_void,
+    _: *mut c_void,
+) -> i32 {
+    core::arch::naked_asm!(
+        "mov r12, sp",
+        "push {{r4-r11, lr}}",
+        "mov r4, sp",
+        "bic r5, r4, #7",
+        "mov sp, r5",
+        "ldr r12, [r12]",
+        "sub sp, sp, #8",
+        "str r12, [sp]",
+        "bl {body}",
+        "mov sp, r4",
+        "pop {{r4-r11, lr}}",
+        "bx lr",
+        body = sym store_callback_body,
+    )
+}
+#[cfg(not(target_arch = "arm"))]
+use store_callback_body as store_callback;
+
+unsafe extern "system" fn store_callback_body(
+    name: *const c_void,
+    _: DWORD,
+    _: *mut c_void,
+    _: *mut c_void,
+    arg: *mut c_void,
+) -> i32 {
+    // SAFETY: CryptoAPI returns our original argument, with no overlapping
+    // Rust borrow. The non-relocated name is readable through its terminator.
+    let list = unsafe { &mut *arg.cast::<StoreList>() };
+    let result = (|| {
+        if name.is_null() || list.names.len() == 256 {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        let mut units = Vec::new();
+        for index in 0..256 {
+            let unit = unsafe { *name.cast::<u16>().add(index) };
+            if unit == 0 {
+                list.names
+                    .push(WideCString::from_vec(units).ok_or(ErrorKind::InvalidData)?);
+                return Ok(());
+            }
+            units.push(unit);
+        }
+        Err(ErrorKind::InvalidData.into())
+    })();
+    match result {
+        Ok(()) => 1,
+        Err(error) => {
+            list.error = Some(error);
+            0
+        }
+    }
+}
+
+/// Display names are descriptive. Use the original DER to identify a certificate.
+pub struct Certificate<'a> {
+    pub der: &'a [u8],
+    pub subject: String,
+    pub issuer: String,
+}
+
+fn display_name(name: CertGetNameStringW, context: PCCERT_CONTEXT, flags: DWORD) -> Result<String> {
+    // SAFETY: context is live throughout both calls and the second buffer
+    // contains exactly the writable number of UTF-16 units passed to CE.
+    let len = unsafe {
+        name(
+            context,
+            CERT_NAME_SIMPLE_DISPLAY_TYPE,
+            flags,
+            null_mut(),
+            null_mut(),
+            0,
+        )
+    };
+    if len == 0 {
+        return Err(Error::last_os_error());
+    }
+    if len > 4096 {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    let mut units = vec![0; len as usize];
+    let written = unsafe {
+        name(
+            context,
+            CERT_NAME_SIMPLE_DISPLAY_TYPE,
+            flags,
+            null_mut(),
+            units.as_mut_ptr(),
+            len,
+        )
+    };
+    if written == 0 {
+        return Err(Error::last_os_error());
+    }
+    if written > len || units[written as usize - 1] != 0 {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    Ok(String::from_utf16_lossy(&units[..written as usize - 1]))
 }
 
 /// Request permission to inspect or explicitly add a public certificate.
@@ -105,13 +271,9 @@ impl CertStore {
         if name.as_slice().is_empty() {
             return Err(ErrorKind::InvalidInput.into());
         }
-        let location = match location {
-            Location::CurrentUser => CERT_SYSTEM_STORE_CURRENT_USER,
-            Location::LocalMachine => CERT_SYSTEM_STORE_LOCAL_MACHINE,
-        };
         Self::open(
             CERT_STORE_PROV_SYSTEM_W,
-            location | CERT_STORE_OPEN_EXISTING_FLAG,
+            location.flag() | CERT_STORE_OPEN_EXISTING_FLAG,
             name.as_ptr().cast(),
             access,
         )
@@ -182,6 +344,60 @@ impl CertStore {
     }
 
     fn any_der(&mut self, mut matches: impl FnMut(&[u8]) -> bool) -> Result<bool> {
+        self.visit_context(|_, der| Ok(matches(der)))
+    }
+
+    /// Enumerate public DER plus subject and issuer display names.
+    pub fn inspect(&mut self, mut visit: impl FnMut(Certificate<'_>) -> Result<()>) -> Result<()> {
+        // SAFETY: resolve only the documented Unicode export.
+        let name = unsafe {
+            core::mem::transmute::<_, CertGetNameStringW>(self.api.lookup("CertGetNameStringW")?)
+        };
+        self.visit_context(|ctx, der| {
+            visit(Certificate {
+                der,
+                subject: display_name(name, ctx.ptr, 0)?,
+                issuer: display_name(name, ctx.ptr, CERT_NAME_ISSUER_FLAG)?,
+            })?;
+            Ok(false)
+        })?;
+        Ok(())
+    }
+
+    /// Remove one exact DER match. A missing match returns false.
+    /// Callers must obtain confirmation before invoking this operation.
+    pub fn remove_der(&mut self, expected: &[u8]) -> Result<bool> {
+        if self.access == Access::ReadOnly {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        if expected.is_empty() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        // SAFETY: resolve only the documented context-consuming export.
+        let delete = unsafe {
+            core::mem::transmute::<_, CertDeleteCertificateFromStore>(
+                self.api.lookup("CertDeleteCertificateFromStore")?,
+            )
+        };
+        self.visit_context(|ctx, der| {
+            if der != expected {
+                return Ok(false);
+            }
+            let ptr = core::mem::replace(&mut ctx.ptr, null());
+            // SAFETY: the byte view is no longer used and CE consumes the
+            // owned context even on failure. Clearing ptr prevents a double free.
+            if unsafe { delete(ptr) } == 0 {
+                Err(Error::last_os_error())
+            } else {
+                Ok(true)
+            }
+        })
+    }
+
+    fn visit_context(
+        &mut self,
+        mut visit: impl FnMut(&mut Context, &[u8]) -> Result<bool>,
+    ) -> Result<bool> {
         let mut context = Context {
             ptr: null(),
             free: self.api.free,
@@ -210,7 +426,8 @@ impl CertStore {
             }
             // SAFETY: CE owns size readable bytes for the context lifetime.
             // Rust borrows them only during this callback.
-            if matches(unsafe { core::slice::from_raw_parts(cert.pbCertEncoded, size) }) {
+            let der = unsafe { core::slice::from_raw_parts(cert.pbCertEncoded, size) };
+            if visit(&mut context, der)? {
                 return Ok(true);
             }
         }

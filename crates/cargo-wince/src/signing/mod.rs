@@ -1,6 +1,7 @@
 //! Host-only signing commands. The backend owns all cryptographic operations.
 mod authenticode;
 mod backend;
+mod config;
 mod storage;
 
 use std::collections::BTreeMap;
@@ -8,6 +9,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 use backend::{Authenticode, OpenSsl, SigningTools};
+use config::Config;
 use storage::KeyStore;
 
 pub const USAGE: &str = "\
@@ -15,8 +17,9 @@ cargo wince cert generate <id> [--ca | --issuer <id>] [--profile <profile>]
 cargo wince cert inspect <certificate> [--format <pem|der>]
 cargo wince cert import <id> <certificate> [--format <pem|der>]
 cargo wince cert export <id> <output> [--format <pem|der>]
-cargo wince sign <input> <output> --identity <id> [--profile <profile>]
+cargo wince sign <input> <output> [--identity <id>] [--profile <profile>]
 cargo wince verify <input> [--trust <anchors.pem>] [--profile <profile>]
+Keystore commands accept --signing-home <directory>.
 Profiles: modern (default), legacy-ce-sha1";
 
 #[derive(Clone, Copy, Default)]
@@ -61,9 +64,18 @@ impl FromStr for Profile {
     }
 }
 
-pub fn sign(input: &Path, output: &Path, id: &str, profile: Profile) -> Result<(), String> {
-    let store = KeyStore::open()?;
-    let identity = store.identity(id)?;
+pub fn sign(
+    input: &Path,
+    output: &Path,
+    id: Option<&str>,
+    profile: Option<&str>,
+    home: Option<&str>,
+) -> Result<(), String> {
+    let config = Config::load()?;
+    let profile = config.profile(profile)?;
+    let id = config.identity(id)?;
+    let store = KeyStore::open(&config.home(home)?)?;
+    let identity = store.identity(&id)?;
     let password = store.password("WINCE_SIGN_PASSWORD_FILE")?;
     let tools = SigningTools;
     storage::publish(output, |staged| {
@@ -80,10 +92,10 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
         command.to_owned()
     };
     let (arity, valued, allow_ca): (usize, &[&str], bool) = match (command, operation.as_str()) {
-        ("cert", "generate") => (1, &["--issuer", "--profile"], true),
+        ("cert", "generate") => (1, &["--issuer", "--profile", "--signing-home"], true),
         ("cert", "inspect") => (1, &["--format"], false),
-        ("cert", "import" | "export") => (2, &["--format"], false),
-        ("sign", "sign") => (2, &["--identity", "--profile"], false),
+        ("cert", "import" | "export") => (2, &["--format", "--signing-home"], false),
+        ("sign", "sign") => (2, &["--identity", "--profile", "--signing-home"], false),
         ("verify", "verify") => (1, &["--trust", "--profile"], false),
         _ => return Err(USAGE.to_owned()),
     };
@@ -111,10 +123,7 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
         return Err(USAGE.to_owned());
     }
     let option = |key| options.get(key).map(String::as_str);
-    let profile = option("--profile")
-        .map(str::parse)
-        .transpose()?
-        .unwrap_or_default();
+    let open_store = || KeyStore::open(&Config::load()?.home(option("--signing-home"))?);
     let format = match option("--format").unwrap_or("pem") {
         "pem" => "PEM",
         "der" => "DER",
@@ -127,7 +136,9 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
             if ca && option("--issuer").is_some() {
                 return Err("--ca and --issuer are mutually exclusive".to_owned());
             }
-            let store = KeyStore::open()?;
+            let config = Config::load()?;
+            let profile = config.profile(option("--profile"))?;
+            let store = KeyStore::open(&config.home(option("--signing-home"))?)?;
             let issuer = option("--issuer")
                 .map(|id| store.identity(id))
                 .transpose()?;
@@ -151,7 +162,7 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
             })
         }
         "inspect" => tools.inspect(Path::new(first), format),
-        "import" => KeyStore::open()?.create(first, |dir| {
+        "import" => open_store()?.create(first, |dir| {
             tools.convert(
                 Path::new(&positional[1]),
                 format,
@@ -160,7 +171,7 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
             )
         }),
         "export" => {
-            let cert = KeyStore::open()?.certificate(first)?;
+            let cert = open_store()?.certificate(first)?;
             storage::publish(Path::new(&positional[1]), |output| {
                 tools.convert(&cert, "PEM", output, format)
             })
@@ -168,10 +179,12 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
         "sign" => sign(
             Path::new(first),
             Path::new(&positional[1]),
-            option("--identity").ok_or("--identity is required")?,
-            profile,
+            option("--identity"),
+            option("--profile"),
+            option("--signing-home"),
         ),
         "verify" => {
+            let profile = Config::load()?.profile(option("--profile"))?;
             println!("device_authorization=not_evaluated");
             tools.verify(Path::new(first), option("--trust").map(Path::new), profile)
         }

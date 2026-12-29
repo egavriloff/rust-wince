@@ -51,3 +51,13 @@ const _: () = {
     assert!(offset_of!(CERT_CONTEXT, pCertInfo) == 12);
     assert!(offset_of!(CERT_CONTEXT, hCertStore) == 16);
 };
+
+pub const CERT_NAME_SIMPLE_DISPLAY_TYPE: DWORD = 4;
+pub const CERT_NAME_ISSUER_FLAG: DWORD = 1;
+pub type CertGetNameStringW =
+    unsafe extern "system" fn(PCCERT_CONTEXT, DWORD, DWORD, LPVOID, LPWSTR, DWORD) -> DWORD;
+pub type CertDeleteCertificateFromStore = unsafe extern "system" fn(PCCERT_CONTEXT) -> BOOL;
+pub type CertEnumSystemStoreCallback =
+    unsafe extern "system" fn(LPCVOID, DWORD, LPVOID, LPVOID, LPVOID) -> BOOL;
+pub type CertEnumSystemStore =
+    unsafe extern "system" fn(DWORD, LPVOID, LPVOID, CertEnumSystemStoreCallback) -> BOOL;

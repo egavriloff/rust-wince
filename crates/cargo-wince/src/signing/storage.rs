@@ -14,9 +14,8 @@ pub struct Identity {
 }
 
 impl KeyStore {
-    pub fn open() -> Result<Self, String> {
-        let path = env::var_os("WINCE_SIGN_KEYSTORE").ok_or("Set WINCE_SIGN_KEYSTORE")?;
-        let path = private_path(Path::new(&path), true)?;
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let path = private_path(path, true)?;
         Ok(Self(path))
     }
 

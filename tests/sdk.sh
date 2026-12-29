@@ -17,6 +17,13 @@ symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libcoredll.a
 while read -r name; do
     grep -Fxq "$name" <<< "$symbols" || { echo "Missing CE symbol $name" >&2; exit 1; }
 done < <(sed -n 's/^API(\([^,]*\),.*/\1/p' tests/ui.c)
+# CE documents CertEnumSystemStore, although the bundled wincrypt.h omits it.
+crypt_symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libcrypt32.a |
+    awk '$2 == "T" { print $3 }')
+for name in CertEnumSystemStore CertGetNameStringW CertDeleteCertificateFromStore; do
+    grep -Fxq "$name" <<< "$crypt_symbols"
+done
+grep -Fxq CeGetCurrentTrust <<< "$symbols"
 if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
     cargo check --offline --locked --workspace

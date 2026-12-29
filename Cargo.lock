@@ -14,6 +14,14 @@ name = "cargo-wince"
 version = "0.1.0"
 
 [[package]]
+name = "cert-manager-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-sys",
+]
+
+[[package]]
 name = "dialog-wince"
 version = "0.1.0"
 dependencies = [
