@@ -15,14 +15,14 @@ pub type LRESULT = isize;
 pub type WNDPROC = Option<unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT>;
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct POINT {
     pub x: i32,
     pub y: i32,
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct RECT {
     pub left: i32,
     pub top: i32,
@@ -183,3 +183,83 @@ unsafe extern "system" {
 pub const SYSTEM_COLOR_BASE_OFFSET: i32 = 0x40000000;
 pub const COLOR_WINDOW: i32 = SYSTEM_COLOR_BASE_OFFSET + 5;
 pub const COLOR_BTNFACE: i32 = SYSTEM_COLOR_BASE_OFFSET + 15;
+
+pub const WS_CLIPCHILDREN: DWORD = 0x02000000;
+pub const WM_ACTIVATE: UINT = 6;
+pub const WM_SETFOCUS: UINT = 7;
+pub const WM_KILLFOCUS: UINT = 8;
+pub const WM_PAINT: UINT = 15;
+pub const WM_QUIT: UINT = 18;
+pub const WM_ERASEBKGND: UINT = 20;
+pub const WM_SETTINGCHANGE: UINT = 26;
+pub const WM_CANCELMODE: UINT = 31;
+pub const WM_DISPLAYCHANGE: UINT = 126;
+pub const WM_KEYDOWN: UINT = 256;
+pub const WM_KEYUP: UINT = 257;
+pub const WM_MOUSEMOVE: UINT = 512;
+pub const WM_LBUTTONDOWN: UINT = 513;
+pub const WM_LBUTTONUP: UINT = 514;
+pub const WM_CAPTURECHANGED: UINT = 533;
+pub const VK_TAB: usize = 9;
+pub const VK_RETURN: usize = 13;
+pub const VK_SHIFT: i32 = 16;
+pub const VK_SPACE: usize = 32;
+pub const VK_LEFT: usize = 37;
+pub const VK_UP: usize = 38;
+pub const VK_RIGHT: usize = 39;
+pub const VK_DOWN: usize = 40;
+pub const ES_AUTOHSCROLL: DWORD = 128;
+pub const EM_LIMITTEXT: UINT = 197;
+pub const EN_SETFOCUS: usize = 256;
+pub const EN_KILLFOCUS: usize = 512;
+pub const EN_CHANGE: usize = 768;
+pub const PM_REMOVE: UINT = 1;
+pub const QS_ALLINPUT: DWORD = 255;
+pub const MWMO_INPUTAVAILABLE: DWORD = 4;
+pub const SW_HIDE: i32 = 0;
+
+unsafe extern "system" {
+    pub fn PeekMessageW(msg: *mut MSG, hwnd: HWND, min: UINT, max: UINT, remove: UINT) -> BOOL;
+    pub fn MsgWaitForMultipleObjectsEx(
+        count: DWORD,
+        handles: *const HANDLE,
+        timeout: DWORD,
+        mask: DWORD,
+        flags: DWORD,
+    ) -> DWORD;
+    pub fn GetCapture() -> HWND;
+    pub fn SetCapture(hwnd: HWND) -> HWND;
+    pub fn ReleaseCapture() -> BOOL;
+    pub fn GetFocus() -> HWND;
+    pub fn GetKeyState(key: i32) -> i16;
+    pub fn ScreenToClient(hwnd: HWND, point: *mut POINT) -> BOOL;
+    pub fn GetWindowTextW(hwnd: HWND, buffer: LPWSTR, capacity: i32) -> i32;
+    pub fn GetWindowTextLengthW(hwnd: HWND) -> i32;
+    pub fn SetWindowTextW(hwnd: HWND, text: LPCWSTR) -> BOOL;
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct SIPINFO {
+    pub cbSize: DWORD,
+    pub fdwFlags: DWORD,
+    pub rcVisibleDesktop: RECT,
+    pub rcSipRect: RECT,
+    pub dwImDataSize: DWORD,
+    pub pvImData: LPVOID,
+}
+pub type SipGetInfo = unsafe extern "system" fn(*mut SIPINFO) -> BOOL;
+pub type SipShowIM = unsafe extern "system" fn(DWORD) -> BOOL;
+pub const SIPF_ON: DWORD = 1;
+pub const SIPF_LOCKED: DWORD = 4;
+
+#[cfg(target_pointer_width = "32")]
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<SIPINFO>() == 48 && align_of::<SIPINFO>() == 4);
+    assert!(offset_of!(SIPINFO, cbSize) == 0 && offset_of!(SIPINFO, fdwFlags) == 4);
+    assert!(offset_of!(SIPINFO, rcVisibleDesktop) == 8 && offset_of!(SIPINFO, rcSipRect) == 24);
+    assert!(offset_of!(SIPINFO, dwImDataSize) == 40 && offset_of!(SIPINFO, pvImData) == 44);
+};
+
+pub const SPI_GETWORKAREA: UINT = 0x0030;

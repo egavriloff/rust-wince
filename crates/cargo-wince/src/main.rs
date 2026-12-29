@@ -23,7 +23,7 @@ fn run(command: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
-fn build(package: &str) -> Result<std::path::PathBuf, String> {
+fn build(package: &str, high_resolution: bool) -> Result<std::path::PathBuf, String> {
     let root = env::current_dir().map_err(|error| error.to_string())?;
 
     let sysroot = env::var("WINCE_RUST_SYSROOT").unwrap_or_else(|_| DEFAULT_SYSROOT.to_owned());
@@ -87,11 +87,36 @@ fn build(package: &str) -> Result<std::path::PathBuf, String> {
 
     println!("Linking...");
 
-    run(Command::new(format!("{CROSS}-ld"))
+    let mut linker = Command::new(format!("{CROSS}-ld"));
+    linker
         .args(["--entry", "entry", "--gc-sections", "-o"])
         .arg(&executable)
-        .arg(&object)
-        .args(["-L", WINCE_LIB, "-lcompiler_builtins", "-lcoredll", "-lws2"]))?;
+        .arg(&object);
+    if high_resolution {
+        let resource = build_dir.join("hi-res.rc");
+        let resource_object = build_dir.join("hi-res.obj");
+        fs::write(&resource, "\"HI_RES_AWARE\" CEUX { 1 }\n").map_err(|error| error.to_string())?;
+        run(Command::new(format!("{CROSS}-windres"))
+            .args([
+                "--preprocessor",
+                "clang-16 -E -x c -DRC_INVOKED",
+                "-O",
+                "coff",
+                "-i",
+            ])
+            .arg(&resource)
+            .arg("-o")
+            .arg(&resource_object))?;
+        linker
+            .args([
+                "--major-subsystem-version",
+                "5",
+                "--minor-subsystem-version",
+                "2",
+            ])
+            .arg(&resource_object);
+    }
+    run(linker.args(["-L", WINCE_LIB, "-lcompiler_builtins", "-lcoredll", "-lws2"]))?;
 
     println!("Stripping executable...");
 
@@ -123,7 +148,7 @@ fn execute() -> Result<(), String> {
         #[cfg(unix)]
         Some("--help" | "help") => {
             println!(
-                "cargo wince build -p <package> --release [--sign-with <identity> --signed-out <path> [--sign-profile <profile>]]"
+                "cargo wince build -p <package> --release [--hi-res] [--sign-with <identity> --signed-out <path> [--sign-profile <profile>]]"
             );
             println!("cargo wince build-builtins\n{}", signing::USAGE);
             return Ok(());
@@ -136,12 +161,14 @@ fn execute() -> Result<(), String> {
         }
         _ => {
             return Err(
-                "Usage: cargo wince build -p <package> --release | build-builtins".to_owned(),
+                "Usage: cargo wince build -p <package> --release [--hi-res] | build-builtins"
+                    .to_owned(),
             );
         }
     }
 
     let mut package = None;
+    let mut high_resolution = false;
 
     #[cfg(unix)]
     let (mut identity, mut signed_out, mut profile) = (None, None, None);
@@ -152,6 +179,7 @@ fn execute() -> Result<(), String> {
                 package = Some(args.next().ok_or("Missing package name")?);
             }
             "--release" => {}
+            "--hi-res" => high_resolution = true,
             #[cfg(unix)]
             "--sign-with" | "--signed-out" | "--sign-profile" => {
                 let slot = match arg.as_str() {
@@ -198,13 +226,13 @@ fn execute() -> Result<(), String> {
             .map(str::parse)
             .transpose()?
             .unwrap_or_default();
-        let executable = build(&package)?;
+        let executable = build(&package, high_resolution)?;
         if let Some((id, output)) = identity.zip(signed_out) {
             signing::sign(&executable, Path::new(&output), &id, profile)?;
         }
     }
     #[cfg(not(unix))]
-    build(&package)?;
+    build(&package, high_resolution)?;
     Ok(())
 }
 

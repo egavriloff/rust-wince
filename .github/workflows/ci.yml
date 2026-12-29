@@ -61,7 +61,9 @@ jobs:
               for manifest in examples/*/Cargo.toml; do
                 package=$(sed -n "s/^name = \"\([^\"]*\)\"/\1/p" "$manifest" | head -n 1)
                 test -n "$package"
-                cargo wince build -p "$package" --release
+                options=()
+                if [[ $package == ui-gallery-wince ]]; then options+=(--hi-res); fi
+                cargo wince build -p "$package" --release "${options[@]}"
                 test -s "target/wince/bin/$package.exe"
               done
               bash tests/signing/build-fixture.sh

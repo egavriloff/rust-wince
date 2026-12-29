@@ -1,0 +1,10 @@
+[package]
+name = "wince-ui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wince = { path = "../wince" }
+wince-sys = { path = "../wince-sys" }
+wince-runtime = { path = "../wince-runtime" }

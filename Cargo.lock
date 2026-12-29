@@ -100,6 +100,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ui-gallery-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-ui",
+]
+
+[[package]]
 name = "wince"
 version = "0.1.0"
 dependencies = [
@@ -125,6 +133,15 @@ version = "0.1.0"
 
 [[package]]
 name = "wince-test"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-runtime",
+ "wince-sys",
+]
+
+[[package]]
+name = "wince-ui"
 version = "0.1.0"
 dependencies = [
  "wince",

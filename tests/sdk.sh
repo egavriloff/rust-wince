@@ -10,13 +10,20 @@ cp -R /source/{crates,examples,tests,Cargo.toml,Cargo.lock,rustfmt.toml} .
 # CE PASCAL expands to stdcall, ignored by Clang on ARM (base ARM PCS).
 clang-16 -target armv5te-unknown-linux-gnueabi -fshort-wchar -Wno-ignored-attributes \
     -D_WIN32_WCE=0x502 -D_WIN32 -D__MINGW32__ -DARM -DUNICODE \
-    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c tests/signing/crypt.c
+    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c tests/ui.c tests/signing/crypt.c
+# Check actual callable names, including the two optional SIP lookups.
+symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libcoredll.a |
+    awk '$2 == "T" { print $3 }')
+while read -r name; do
+    grep -Fxq "$name" <<< "$symbols" || { echo "Missing CE symbol $name" >&2; exit 1; }
+done < <(sed -n 's/^API(\([^,]*\),.*/\1/p' tests/ui.c)
 if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
     cargo check --offline --locked --workspace
+    cargo check --offline --locked --workspace --all-targets
     unset WINCE_DEFAULT_ARGS
     export WINCE_SAMPLE=/out/host-fixture.jsonl
-    timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test
+    timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test -p wince-ui -p ui-gallery-wince
     source tests/thread-types.sh
     exit
 fi
@@ -68,7 +75,10 @@ done
 if [[ $1 == check-ce ]]; then
     bash tests/signing/build-fixture.sh
     for dir in examples/*; do
-        cargo wince build -p "$(basename "$dir")-wince" --release
+        package="$(basename "$dir")-wince"
+        options=()
+        if [[ $package == ui-gallery-wince ]]; then options+=(--hi-res); fi
+        cargo wince build -p "$package" --release "${options[@]}"
     done
 fi
 cargo wince build -p wince-test --release
@@ -92,7 +102,10 @@ check_callbacks() {
     ' "$output" || { echo "Unexpected ARM callback in $package" >&2; exit 1; }
 }
 check_callbacks wince-test 10trampoline 9exception 3abi3wnd 3abi4echo 3abi6worker
-if [[ $1 == check-ce ]]; then check_callbacks dialog-wince 11window_proc; fi
+if [[ $1 == check-ce ]]; then
+    check_callbacks dialog-wince 11window_proc
+    check_callbacks ui-gallery-wince wince_ui6native11window_proc
+fi
 "$cross-objdump" -d target/wince/build/wince-test/program.exe |
     sed -n '/3abi6invoke>:/,/^$/p; /3abi12checked_send>:/,/^$/p' > "$audit/abi-callers.txt"
 # Thumb bx pc and nop, decoded as a single word by the ARM disassembler.
@@ -124,6 +137,17 @@ for exe in target/wince/bin/*.exe; do
         exit 1
     fi
 done
+if [[ $1 == check-ce ]]; then
+    gallery="$audit/ui-gallery-wince.exe.txt"
+    grep -Eq '^MajorSubsystemVersion[[:space:]]+5$' "$gallery"
+    grep -Eq '^MinorSubsystemVersion[[:space:]]+2$' "$gallery"
+    grep -q 'CEUX' "$gallery"
+    grep -q 'HI_RES_AWARE' "$gallery"
+    if grep 'DLL Name:' "$gallery" | grep -vi 'COREDLL.dll'; then exit 1; fi
+    for name in BeginPaint EndPaint DrawTextW GetTextExtentExPointW PeekMessageW MsgWaitForMultipleObjectsEx SetCapture GetWindowTextW SetWindowTextW CreateFontIndirectW SystemParametersInfoW; do
+        grep -wq "$name" "$gallery"
+    done
+fi
 grep -qi 'DLL Name: WS2.dll' "$audit/wince-test.exe.txt"
 for name in WSAStartup WSACleanup WSAGetLastError socket closesocket bind listen accept connect recv send shutdown getsockname getpeername \
     GetExitCodeThread SendMessageW CreateWindowExW RegisterClassW UnregisterClassW DefWindowProcW DestroyWindow \

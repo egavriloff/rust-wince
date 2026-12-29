@@ -200,6 +200,22 @@ Changes to the SDK crates are visible through the mount. The installed
 `cargo-wince` and compiler builtins come from the image. Rebuild the image
 to pick up toolchain changes or follow the [ARM build workflow](.agents/skills/wince-arm-toolchain/SKILL.md).
 
+## Native widget gallery
+
+The optional [wince-ui](crates/wince-ui) library adds a declarative view,
+direct GDI rendering and one native text field. The five SDK crates remain
+independent of the UI library. Build the [gallery](examples/ui-gallery)
+inside the SDK using the host linker setup above.
+
+```sh
+cargo build --offline --locked --release -p cargo-wince
+target/release/cargo-wince build -p ui-gallery-wince --release --hi-res
+```
+
+See the [gallery guide](docs/ui-gallery.md) for the API, theme, current
+limits and manual CERF and HP iPAQ checks. The user confirmed the initial
+gallery worked on CERF. Visual testing of the VGA refinement is pending.
+
 ## Architecture
 
 | Crate | Description |
@@ -366,7 +382,7 @@ CERF and Windows CE system images are distributed separately from the SDK.
 - `DirEntry::file_name` returns `OsString`. Use the lossless path accessors for arbitrary native names. Append uses separate seek and write calls. See the [application contract](docs/compatibility.md#application-contract).
 - Process support lacks output capture. Termination and timed waits have been exercised on the two reference ROM builds.
 - Stage 3.4 passed on CERF and the HP iPAQ 214 with 137 SDK passes and 14 matching supervisor self-tests each. Both ROMs reject UDP IP_TTL get and set with WSAENOPROTOOPT. IPv6 support covers address representation. External DNS and LAN connectivity remain unverified. [Native verification](docs/compatibility.md#stage-34-final-native-verification)
-- A general UI toolkit and resource packaging are pending.
+- The initial UI library supports a single root and one single-line edit. Multi-window support and resource packaging are pending.
 - Compatibility with other devices and Windows CE versions remains unverified.
 
 ## Acknowledgements
