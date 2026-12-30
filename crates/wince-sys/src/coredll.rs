@@ -154,3 +154,22 @@ unsafe extern "system" {
         options: DWORD,
     ) -> BOOL;
 }
+
+unsafe extern "system" {
+    pub fn RegOpenKeyExW(
+        key: HANDLE,
+        subkey: LPCWSTR,
+        options: DWORD,
+        access: DWORD,
+        result: *mut HANDLE,
+    ) -> i32;
+    pub fn RegQueryValueExW(
+        key: HANDLE,
+        value: LPCWSTR,
+        reserved: *mut DWORD,
+        value_type: *mut DWORD,
+        data: *mut BYTE,
+        size: *mut DWORD,
+    ) -> i32;
+    pub fn RegCloseKey(key: HANDLE) -> i32;
+}

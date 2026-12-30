@@ -26,3 +26,12 @@ typedef DWORD (WINAPI *Name)(PCCERT_CONTEXT,DWORD,DWORD,void *,LPWSTR,DWORD);
 _Static_assert(__builtin_types_compatible_p(__typeof__(&CertDeleteCertificateFromStore), Delete), "delete ABI");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&CertGetNameStringW), Name), "name ABI");
 _Static_assert(CERT_NAME_SIMPLE_DISPLAY_TYPE == 4, "display name type");
+
+// The trust runner reads only DWORD policy values and owns the opened key.
+typedef LONG (WINAPI *OpenRegistry)(HKEY, LPCWSTR, DWORD, REGSAM, PHKEY);
+typedef LONG (WINAPI *QueryRegistry)(HKEY, LPCWSTR, LPDWORD, LPDWORD, LPBYTE, LPDWORD);
+typedef LONG (WINAPI *CloseRegistry)(HKEY);
+_Static_assert(sizeof(HKEY) == 4 && sizeof(LONG) == 4, "registry ARM layout");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&RegOpenKeyExW), OpenRegistry), "registry open ABI");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&RegQueryValueExW), QueryRegistry), "registry query ABI");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&RegCloseKey), CloseRegistry), "registry close ABI");

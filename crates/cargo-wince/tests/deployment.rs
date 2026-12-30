@@ -147,56 +147,27 @@ fn rejects_missing_or_invalid_deployment_directory_before_writing() {
 }
 
 #[test]
-fn generates_execution_trust_matrix_in_an_isolated_device_directory() {
+fn generates_unified_runner_and_manual_cab_links() {
     let root = Scratch::new("execution-trust-links");
     run(root
         .cli()
         .env("WINCE_DEVICE_DEPLOY_DIR", r"\Storage Card\Wince Trust\")
         .args(["execution-trust-shortcuts", "bundle"]));
-    let unsigned = r#""\Storage Card\Wince Trust\ExecutionTrust\trust-unsigned.exe""#;
-    let signed = r#""\Storage Card\Wince Trust\ExecutionTrust\trust-signed.exe""#;
-    let installer = r#""\Windows\wceload.exe" /delete 0"#;
+    let runner = r#""\Storage Card\Wince Trust\ExecutionTrust\trust-runner.exe""#;
     let expected = [
-        ("01 Run Unsigned EXE", format!("{unsigned} trust")),
-        ("02 Run Signed EXE", format!("{signed} trust")),
-        (
-            "03 Unsigned Loader Absent DLL",
-            format!("{unsigned} fixture absent"),
-        ),
-        (
-            "04 Unsigned Loader Unsigned DLL",
-            format!("{unsigned} fixture unsigned"),
-        ),
-        (
-            "05 Unsigned Loader Signed DLL",
-            format!("{unsigned} fixture signed"),
-        ),
-        (
-            "06 Signed Loader Absent DLL",
-            format!("{signed} fixture absent"),
-        ),
-        (
-            "07 Signed Loader Unsigned DLL",
-            format!("{signed} fixture unsigned"),
-        ),
-        (
-            "08 Signed Loader Signed DLL",
-            format!("{signed} fixture signed"),
-        ),
-        (
-            "09 Install Unsigned CAB",
-            format!(r#"{installer} "\Storage Card\Wince Trust\ExecutionTrust\trust-unsigned.cab""#),
-        ),
-        (
-            "10 Install Signed CAB",
-            format!(r#"{installer} "\Storage Card\Wince Trust\ExecutionTrust\trust-signed.cab""#),
-        ),
+        ("Run All Tests", "run-all"),
+        ("Install Unsigned CAB", "cab unsigned"),
+        ("Install Signed CAB", "cab signed"),
+        ("Record CAB State", "cab-state"),
     ];
     assert_eq!(
         fs::read_dir(root.0.join("bundle")).unwrap().count(),
         expected.len()
     );
     for (name, command) in expected {
-        assert_eq!(read_command(&root, &format!("bundle/{name}.lnk")), command);
+        assert_eq!(
+            read_command(&root, &format!("bundle/{name}.lnk")),
+            format!("{runner} {command}")
+        );
     }
 }

@@ -160,58 +160,16 @@ fn cert_manager_links(directory: &str) -> Result<ShortcutBatch, String> {
 
 fn execution_trust_links(directory: &str) -> Result<ShortcutBatch, String> {
     let directory = format!(r"{directory}\ExecutionTrust");
-    let unsigned = format!(r"{directory}\trust-unsigned.exe");
-    let signed = format!(r"{directory}\trust-signed.exe");
-    let unsigned_cab = format!(r"{directory}\trust-unsigned.cab");
-    let signed_cab = format!(r"{directory}\trust-signed.cab");
-    let installer = r"\Windows\wceload.exe";
-    let commands: [(&str, &str, &[&str]); 10] = [
-        ("01 Run Unsigned EXE.lnk", &unsigned, &["trust"]),
-        ("02 Run Signed EXE.lnk", &signed, &["trust"]),
-        (
-            "03 Unsigned Loader Absent DLL.lnk",
-            &unsigned,
-            &["fixture", "absent"],
-        ),
-        (
-            "04 Unsigned Loader Unsigned DLL.lnk",
-            &unsigned,
-            &["fixture", "unsigned"],
-        ),
-        (
-            "05 Unsigned Loader Signed DLL.lnk",
-            &unsigned,
-            &["fixture", "signed"],
-        ),
-        (
-            "06 Signed Loader Absent DLL.lnk",
-            &signed,
-            &["fixture", "absent"],
-        ),
-        (
-            "07 Signed Loader Unsigned DLL.lnk",
-            &signed,
-            &["fixture", "unsigned"],
-        ),
-        (
-            "08 Signed Loader Signed DLL.lnk",
-            &signed,
-            &["fixture", "signed"],
-        ),
-        (
-            "09 Install Unsigned CAB.lnk",
-            installer,
-            &["/delete", "0", &unsigned_cab],
-        ),
-        (
-            "10 Install Signed CAB.lnk",
-            installer,
-            &["/delete", "0", &signed_cab],
-        ),
+    let runner = format!(r"{directory}\trust-runner.exe");
+    let commands: [(&str, &[&str]); 4] = [
+        ("Run All Tests.lnk", &["run-all"]),
+        ("Install Unsigned CAB.lnk", &["cab", "unsigned"]),
+        ("Install Signed CAB.lnk", &["cab", "signed"]),
+        ("Record CAB State.lnk", &["cab-state"]),
     ];
     commands
         .into_iter()
-        .map(|(name, executable, args)| Ok((name, encode(executable, args)?)))
+        .map(|(name, args)| Ok((name, encode(&runner, args)?)))
         .collect()
 }
 

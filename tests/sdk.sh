@@ -23,14 +23,16 @@ crypt_symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libcry
 for name in CertOpenStore CertCloseStore CertEnumSystemStore CertGetNameStringW CertDeleteCertificateFromStore; do
     grep -Fxq "$name" <<< "$crypt_symbols"
 done
-grep -Fxq CeGetCurrentTrust <<< "$symbols"
+for name in CeGetCurrentTrust RegOpenKeyExW RegQueryValueExW RegCloseKey; do
+    grep -Fxq "$name" <<< "$symbols"
+done
 if [[ $1 == test-host ]]; then
     cargo fmt --all -- --check
     cargo check --offline --locked --workspace
     cargo check --offline --locked --workspace --all-targets
     unset WINCE_DEFAULT_ARGS
     export WINCE_SAMPLE=/out/host-fixture.jsonl
-    timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test -p wince-ui -p ui-gallery-wince
+    timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test -p wince-ui -p ui-gallery-wince -p signing-wince
     source tests/thread-types.sh
     exit
 fi
@@ -145,6 +147,10 @@ for exe in target/wince/bin/*.exe; do
     fi
 done
 if [[ $1 == check-ce ]]; then
+    for name in CreateProcessW WaitForSingleObject GetExitCodeProcess TerminateProcess FlushFileBuffers \
+        LoadLibraryW GetProcAddressW FreeLibrary RegOpenKeyExW RegQueryValueExW RegCloseKey; do
+        grep -wq "$name" "$audit/signing-wince.exe.txt"
+    done
     gallery="$audit/ui-gallery-wince.exe.txt"
     grep -Eq '^MajorSubsystemVersion[[:space:]]+5$' "$gallery"
     grep -Eq '^MinorSubsystemVersion[[:space:]]+2$' "$gallery"
