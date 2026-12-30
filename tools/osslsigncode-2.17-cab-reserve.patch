@@ -1,0 +1,62 @@
+--- a/cab.c
++++ b/cab.c
+@@ -268,12 +268,13 @@
+          * (u8 * cFolders) CFFOLDER - structure contains information about
+          * one of the folders or partial folders stored in this cabinet file
+          */
+-        while (nfolders && idx < fileend && fileend - idx >= 8) {
+-            BIO_write(bhash, ctx->options->indata + idx, 8);
+-            idx += 8;
++        uint32_t folder_size = 8 + GET_UINT8_LE(ctx->options->indata + 38);
++        while (nfolders && idx < fileend && fileend - idx >= folder_size) {
++            BIO_write(bhash, ctx->options->indata + idx, (int)folder_size);
++            idx += folder_size;
+             nfolders--;
+         }
+-        if (idx != coffFiles) {
++        if (nfolders || idx != coffFiles) {
+             fprintf(stderr, "Corrupt coffFiles value: 0x%08X\n", coffFiles);
+             BIO_free_all(bhash);
+             return NULL; /* FAILED */
+@@ -373,6 +374,11 @@
+     if (!cab_check_file(ctx)) {
+         return 1; /* FAILED, no signature */
+     }
++    if (GET_UINT8_LE(ctx->options->indata + 38)
++        || GET_UINT8_LE(ctx->options->indata + 39)) {
++        fprintf(stderr, "Signature removal would discard CAB application reserves\n");
++        return 1; /* FAILED */
++    }
+     buf = OPENSSL_malloc(SIZE_64K);
+     /*
+      * u1 signature[4] 4643534D MSCF: 0-3
+@@ -645,9 +651,9 @@
+         }
+         /*
+         * Additional headers is located at offset 36 (cbCFHeader, cbCFFolder, cbCFData);
+-        * size of header (4 bytes, little-endian order) must be 20 (checkpoint).
++        * cbCFHeader is a 16-bit count; the next two bytes are separate lengths.
+         */
+-        header_size = GET_UINT32_LE(indata + 36);
++        header_size = GET_UINT16_LE(indata + 36);
+         if (header_size != 20) {
+             fprintf(stderr, "Additional header size: 0x%08X\n", header_size);
+             return NULL; /* FAILED */
+@@ -668,14 +674,9 @@
+         */
+         sigpos = GET_UINT32_LE(indata + 44);
+         siglen = GET_UINT32_LE(indata + 48);
+-        if ((sigpos < filesize && sigpos + siglen != filesize) || (sigpos >= filesize)) {
+-            fprintf(stderr, "Additional data offset:\t%u bytes\nAdditional data size:\t%u bytes\n",
+-                sigpos, siglen);
+-            fprintf(stderr, "File size:\t\t%u bytes\n", filesize);
+-            return NULL; /* FAILED */
+-        }
+-        if ((sigpos > 0 && siglen == 0) || (sigpos == 0 && siglen > 0)) {
+-            fprintf(stderr, "Corrupt signature\n");
++        if (sigpos != GET_UINT32_LE(indata + 8) || sigpos < 60
++            || sigpos > filesize || siglen != filesize - sigpos) {
++            fprintf(stderr, "Inconsistent reserved CAB signature bounds\n");
+             return NULL; /* FAILED */
+         }
+     }
