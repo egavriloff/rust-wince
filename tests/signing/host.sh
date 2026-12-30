@@ -4,8 +4,9 @@ set -euo pipefail
 cli=${1:?cargo-wince binary required}
 exe=${2:?ARM diagnostic executable required}
 dll=${3:?ARM test DLL required}
-# Resolve fixtures before the configuration tests change working directory.
+# Resolve fixtures before entering a project without the caller's .env.
 cli="$(cd "$(dirname "$cli")" && pwd)/$(basename "$cli")"
+exe="$(cd "$(dirname "$exe")" && pwd)/$(basename "$exe")"
 dll="$(cd "$(dirname "$dll")" && pwd)/$(basename "$dll")"
 unset WINCE_SIGNING_HOME WINCE_SIGNING_IDENTITY WINCE_SIGNING_PROFILE
 for tool in openssl osslsigncode gcab python3; do command -v "$tool" >/dev/null; done
@@ -13,6 +14,7 @@ openssl version
 osslsigncode --version
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
 export WINCE_SIGN_KEYSTORE="$scratch/keys"
 export WINCE_SIGN_PASSWORD_FILE="$scratch/leaf.pass"
 export WINCE_SIGN_ISSUER_PASSWORD_FILE="$scratch/issuer.pass"

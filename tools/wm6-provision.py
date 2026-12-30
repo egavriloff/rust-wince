@@ -44,7 +44,7 @@ def main():
     for store in (NORMAL, "Privileged Execution Trust Authorities", "SPC"):
         ET.SubElement(root, "characteristic-query", type=store)
     policy = ET.SubElement(doc, "characteristic", type="SecurityPolicy")
-    for identifier in ("4097", "4102", "4122", "4123"):
+    for identifier in ("4097", "4101", "4102", "4122", "4123"):
         ET.SubElement(policy, "parm-query", name=identifier)
     write(out, "query.xml", doc)
 

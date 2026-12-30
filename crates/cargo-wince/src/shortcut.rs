@@ -4,7 +4,8 @@ use std::path::Path;
 use crate::config::Config;
 
 pub const USAGE: &str = "cargo wince shortcut <output.lnk> <device-exe> [<argument> ...]
-cargo wince cert-manager-shortcuts <host-directory> [--device-dir <device-directory>]";
+cargo wince cert-manager-shortcuts <host-directory> [--device-dir <device-directory>]
+cargo wince execution-trust-shortcuts <host-directory> [--device-dir <device-directory>]";
 
 const MAX_COMMAND_LEN: usize = 255; // CE's 256-character target buffer includes its terminator.
 
@@ -86,6 +87,19 @@ pub fn execute(args: impl Iterator<Item = String>) -> Result<(), String> {
 }
 
 pub fn cert_manager(args: impl Iterator<Item = String>) -> Result<(), String> {
+    write_batch(args, cert_manager_links)
+}
+
+pub fn execution_trust(args: impl Iterator<Item = String>) -> Result<(), String> {
+    write_batch(args, execution_trust_links)
+}
+
+type ShortcutBatch = Vec<(&'static str, String)>;
+
+fn write_batch(
+    args: impl Iterator<Item = String>,
+    links: fn(&str) -> Result<ShortcutBatch, String>,
+) -> Result<(), String> {
     let args: Vec<_> = args.collect();
     let (output, explicit) = match args.as_slice() {
         [output] => (output, None),
@@ -93,7 +107,13 @@ pub fn cert_manager(args: impl Iterator<Item = String>) -> Result<(), String> {
         _ => return Err(USAGE.into()),
     };
     let directory = Config::load()?.device_deploy_dir(explicit)?;
-    let shortcuts = cert_manager_links(&directory)?;
+    if !is_device_path(&directory) {
+        return Err(
+            "WINCE_DEVICE_DEPLOY_DIR must be an absolute Windows CE directory with backslashes"
+                .into(),
+        );
+    }
+    let shortcuts = links(directory.trim_end_matches('\\'))?;
 
     let output = Path::new(output);
     fs::create_dir_all(output).map_err(|error| format!("Create {}: {error}", output.display()))?;
@@ -104,14 +124,7 @@ pub fn cert_manager(args: impl Iterator<Item = String>) -> Result<(), String> {
     Ok(())
 }
 
-fn cert_manager_links(directory: &str) -> Result<Vec<(&'static str, String)>, String> {
-    if !is_device_path(directory) {
-        return Err(
-            "WINCE_DEVICE_DEPLOY_DIR must be an absolute Windows CE directory with backslashes"
-                .into(),
-        );
-    }
-    let directory = directory.trim_end_matches('\\');
+fn cert_manager_links(directory: &str) -> Result<ShortcutBatch, String> {
     let executable = format!(r"{directory}\cert-manager-signed.exe");
     let ca = format!(r"{directory}\wince-development-ca.der");
     let fixture = format!(r"{directory}\disposable-test.der");
@@ -142,6 +155,63 @@ fn cert_manager_links(directory: &str) -> Result<Vec<(&'static str, String)>, St
     commands
         .into_iter()
         .map(|(name, args)| Ok((name, encode(&executable, args)?)))
+        .collect()
+}
+
+fn execution_trust_links(directory: &str) -> Result<ShortcutBatch, String> {
+    let directory = format!(r"{directory}\ExecutionTrust");
+    let unsigned = format!(r"{directory}\trust-unsigned.exe");
+    let signed = format!(r"{directory}\trust-signed.exe");
+    let unsigned_cab = format!(r"{directory}\trust-unsigned.cab");
+    let signed_cab = format!(r"{directory}\trust-signed.cab");
+    let installer = r"\Windows\wceload.exe";
+    let commands: [(&str, &str, &[&str]); 10] = [
+        ("01 Run Unsigned EXE.lnk", &unsigned, &["trust"]),
+        ("02 Run Signed EXE.lnk", &signed, &["trust"]),
+        (
+            "03 Unsigned Loader Absent DLL.lnk",
+            &unsigned,
+            &["fixture", "absent"],
+        ),
+        (
+            "04 Unsigned Loader Unsigned DLL.lnk",
+            &unsigned,
+            &["fixture", "unsigned"],
+        ),
+        (
+            "05 Unsigned Loader Signed DLL.lnk",
+            &unsigned,
+            &["fixture", "signed"],
+        ),
+        (
+            "06 Signed Loader Absent DLL.lnk",
+            &signed,
+            &["fixture", "absent"],
+        ),
+        (
+            "07 Signed Loader Unsigned DLL.lnk",
+            &signed,
+            &["fixture", "unsigned"],
+        ),
+        (
+            "08 Signed Loader Signed DLL.lnk",
+            &signed,
+            &["fixture", "signed"],
+        ),
+        (
+            "09 Install Unsigned CAB.lnk",
+            installer,
+            &["/delete", "0", &unsigned_cab],
+        ),
+        (
+            "10 Install Signed CAB.lnk",
+            installer,
+            &["/delete", "0", &signed_cab],
+        ),
+    ];
+    commands
+        .into_iter()
+        .map(|(name, executable, args)| Ok((name, encode(executable, args)?)))
         .collect()
 }
 

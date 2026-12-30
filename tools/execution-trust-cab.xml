@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wap-provisioningdoc>
+  <characteristic type="Install">
+    <parm name="InstallPhase" value="install"/>
+    <parm name="OSVersionMin" value="5.0"/>
+    <parm name="AppName" value="Execution Trust Probe"/>
+    <parm name="Provider" value="Rust WinCE"/>
+    <parm name="InstallDir" value="%CE1%\WinceTrustCabProbe" translation="install"/>
+  </characteristic>
+  <characteristic type="FileOperation">
+    <characteristic type="%InstallDir%" translation="install">
+      <characteristic type="MakeDir"/>
+      <characteristic type="trust-cab-probe.exe" translation="install">
+        <characteristic type="Extract">
+          <parm name="Source" value="trustcab.001"/>
+        </characteristic>
+      </characteristic>
+    </characteristic>
+  </characteristic>
+</wap-provisioningdoc>

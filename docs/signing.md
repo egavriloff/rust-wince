@@ -308,3 +308,7 @@ controlled physical-device test.
 See the [certificate manager and WM6 bootstrap guide](certificate-manager.md)
 for the signed utility, permanent public identity, provisioning requests
 and physical acceptance procedure.
+
+The [iPAQ execution trust test](execution-trust.md) gives the bundle build,
+the loose EXE and DLL matrix, and the controlled CAB and Normal-leaf
+provisioning sequence.

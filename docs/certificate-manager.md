@@ -49,7 +49,8 @@ verification anchor. The provisioning request pins the **leaf** directly.
 
 Use an authorized management channel for this separate test. The completed
 `WinceTest` validation used the existing device policy with the permanent
-root CA installed.
+root CA installed. Follow the [iPAQ execution trust test](execution-trust.md)
+for the dedicated bundle, before-and-after matrix and rollback.
 
 Windows Mobile has separate Privileged and Unprivileged Execution Trust
 Authorities and a separate SPC publisher store used for CAB/CPF installation.

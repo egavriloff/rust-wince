@@ -9,6 +9,7 @@ use wince::ffi::WideCString;
 use wince::io::{ErrorKind, Result};
 use wince_sys::coredll::{GetLastError, SetLastError};
 use wince_sys::env::{FreeLibrary, GetProcAddressW, LoadLibraryW};
+use wince_sys::window::GetModuleHandleW;
 
 const MARKER: u32 = 0x5743_5347;
 
@@ -23,12 +24,21 @@ fn run() -> Result<String> {
     match args.as_slice() {
         [] => {
             let exe = wince::env::current_exe()?;
-            let parent = exe.parent().ok_or(ErrorKind::InvalidInput)?;
-            let fixture = parent.join("signing-fixture.dll");
-            let path = WideCString::from_vec(fixture.as_os_str().encode_wide().collect())
-                .ok_or(ErrorKind::InvalidInput)?;
-            // SAFETY: the documented default is the SDK test fixture.
-            Ok(unsafe { probe(&path) })
+            if exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("trust-cab-probe.exe")) {
+                Ok(trust_report())
+            } else {
+                probe_sibling("signing-fixture.dll")
+            }
+        }
+        [operation] if operation == "trust" => Ok(trust_report()),
+        [operation, variant] if operation == "fixture" => {
+            let filename = match variant.as_str() {
+                "unsigned" => "trust-unsigned.dll",
+                "signed" => "trust-signed.dll",
+                "absent" => "trust-absent.dll",
+                _ => return Err(ErrorKind::InvalidInput.into()),
+            };
+            probe_sibling(filename)
         }
         [operation, path] if operation == "load" && path.starts_with('\\') => {
             let path = WideCString::new(path).ok_or(ErrorKind::InvalidInput)?;
@@ -54,8 +64,60 @@ fn run() -> Result<String> {
             store.for_each_der(|_| count += 1)?;
             Ok(format!("certificates={count}\nexact_der_match={found}\nexecution_level=unmeasured"))
         }
-        _ => Ok("Usage\n  load <absolute fixture path>\n  memory <certificate.der>\n  store <name> <user|machine> <certificate.der>".into()),
+        _ => Ok("Usage\n  trust\n  fixture <unsigned|signed|absent>\n  load <absolute fixture path>\n  memory <certificate.der>\n  store <name> <user|machine> <certificate.der>".into()),
     }
+}
+
+fn probe_sibling(filename: &str) -> Result<String> {
+    let exe = wince::env::current_exe()?;
+    let parent = exe.parent().ok_or(ErrorKind::InvalidInput)?;
+    let fixture = parent.join(filename);
+    let path = WideCString::from_vec(fixture.as_os_str().encode_wide().collect())
+        .ok_or(ErrorKind::InvalidInput)?;
+    // SAFETY: the callers name only the documented sibling test fixtures.
+    Ok(unsafe { probe(&path) })
+}
+
+fn trust_report() -> String {
+    let exe = wince::env::current_exe();
+    let module_name = WideCString::new("coredll.dll").unwrap();
+    let name = WideCString::new("CeGetCurrentTrust").unwrap();
+    // SAFETY: both names are NUL-terminated and the COREDLL handle is borrowed.
+    let module = unsafe {
+        SetLastError(0);
+        GetModuleHandleW(module_name.as_ptr())
+    };
+    if module.is_null() {
+        // SAFETY: capture the immediately preceding native failure.
+        let error = unsafe { GetLastError() };
+        return format!("CeGetCurrentTrust unavailable\nGetModuleHandleW error={error:#010x}");
+    }
+    // SAFETY: the borrowed process module and export name are live.
+    let raw = unsafe {
+        SetLastError(0);
+        GetProcAddressW(module, name.as_ptr())
+    };
+    if raw.is_null() {
+        // SAFETY: capture the immediately preceding native failure.
+        let error = unsafe { GetLastError() };
+        return format!("CeGetCurrentTrust unavailable\nGetProcAddressW error={error:#010x}");
+    }
+    // SAFETY: the documented CE export takes no arguments and returns a DWORD.
+    let level = unsafe {
+        let query = core::mem::transmute::<_, unsafe extern "system" fn() -> u32>(raw);
+        query()
+    };
+    let label = match level {
+        0 => "OEM_CERTIFY_FALSE",
+        1 => "OEM_CERTIFY_RUN",
+        2 => "OEM_CERTIFY_TRUST",
+        _ => "unknown",
+    };
+    let path = match exe {
+        Ok(path) => format!("{}", path.display()),
+        Err(error) => format!("Executable path unavailable ({error})"),
+    };
+    format!("{path}\nCeGetCurrentTrust={level} ({label})\nCurrent process only")
 }
 
 fn memory(der: &[u8]) -> Result<String> {
@@ -77,7 +139,7 @@ fn memory(der: &[u8]) -> Result<String> {
 /// fixture export takes no arguments and returns a u32 in r0.
 unsafe fn probe(path: &WideCString) -> String {
     let path_text = String::from_utf16_lossy(path.as_slice());
-    let mut report = format!("{path_text}\n");
+    let mut report = format!("{}\n\nDLL: {path_text}\n", trust_report());
     // SAFETY: live, terminated path to the operator-selected fixture.
     let module = unsafe {
         SetLastError(0);
@@ -118,7 +180,11 @@ unsafe fn probe(path: &WideCString) -> String {
         }
     }
     // SAFETY: the loader reference is owned and no export is used after this.
-    if unsafe { FreeLibrary(module) } == 0 {
+    let released = unsafe {
+        SetLastError(0);
+        FreeLibrary(module)
+    };
+    if released == 0 {
         // SAFETY: this is the immediately preceding release failure.
         let error = unsafe { GetLastError() };
         let _ = writeln!(report, "FreeLibrary failed, GetLastError={error:#010x}");
