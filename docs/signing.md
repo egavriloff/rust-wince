@@ -298,9 +298,10 @@ The compatibility runner digest was
 run `00028591` (the earlier build embedded the same DER fixture), with JSONL SHA-256
 `8343aa1331fd671e6134c95402f0fc6e1fb0d6148e214da2ed0942ab25bf13d4`.
 
-Trusted execution, installable CAB policy, persistent store writes, and
-privileged authorization remain unverified. The CERF run did not provision
-execution or SPC trust. Physical iPAQ testing is pending.
+The CERF run recorded here did not provision execution or SPC trust. A
+subsequent iPAQ 214 run confirmed persistent CryptoAPI store writes and
+removal. Execution authorization and CAB install policy still require the
+controlled physical-device test.
 
 ## Certificate Manager follow-up
 

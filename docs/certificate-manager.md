@@ -47,8 +47,9 @@ verification anchor. The provisioning request pins the **leaf** directly.
 
 ## Deferred execution-trust procedure
 
-Keep this procedure for a separately authorized test. The `WinceTest`
-validation uses the existing device policy and leaves the installed Root CA in place.
+Use an authorized management channel for this separate test. The completed
+`WinceTest` validation used the existing device policy with the permanent
+root CA installed.
 
 Windows Mobile has separate Privileged and Unprivileged Execution Trust
 Authorities and a separate SPC publisher store used for CAB/CPF installation.
@@ -173,44 +174,23 @@ code when present. A failed open never triggers a create attempt.
 
 ## Confirmed physical-device results
 
-The operator reported the following on the HP iPAQ 214 reference device
+The operator confirmed the following on the HP iPAQ 214 reference device
 (PXA310, Windows Mobile 6 Classic, CE 5.2). The exact ROM build and on-device
-file hash were not recorded. The prior public bundle EXE digest is below.
+file hash were not recorded. Host artifact digests are recorded below.
 
-- The signed manager launched and `CeGetCurrentTrust` returned
-  `2 (OEM_CERTIFY_TRUST)` for that process. Machine ROOT enumeration worked.
-- The two original shortcuts required manual path corrections. The operator
-  subsequently confirmed that the regenerated shortcuts launched with the
-  configured `\WinceTrust` paths.
-- Importing the permanent CA into `machine/ROOT` succeeded. The stock
-  Windows Mobile certificate manager showed subject `wince-development-ca`,
-  self-signed issuer, and validity from 2026-12-29 through 2036-12-26. The
-  certificate remained present after a soft reset.
-- Memory certificate import, inspection and exact removal passed. Persistent
-  disposable import into `user/WinceTest` failed with native `0x00000002`.
+| Check | Physical-device result |
+| --- | --- |
+| Deployment | Certificate Manager launched and all eleven generated shortcuts worked from the configured deployment directory. |
+| Custom store | Explicit creation of persistent current-user `WinceTest` succeeded. |
+| Disposable certificate | Import, enumeration, persistence after soft reset and exact removal succeeded in `WinceTest`. |
+| Permanent root CA | The exact development CA was installed in machine `ROOT`, appeared in the stock Windows Mobile certificate manager and survived soft resets. The stock manager displayed the self-signed subject `wince-development-ca` and validity from 2026-12-29 to 2036-12-26. |
 
-## Pending on-device WinceTest validation
-
-1. Deploy the refreshed signed EXE and shortcuts. Run **Memory Test** to
-   verify that the disposable DER is readable. Run **List Test Store**
-   before creation and record its full error if the store is absent.
-2. Run **Create Test Store** if the dedicated current-user store is absent.
-   Run **List Test Store** in a new process and confirm the store is empty
-   before importing. Try creation again and require a failure while the
-   existing store stays accessible. If creation or reopening fails, record
-   the failing step, native code and ROM build. Keep the fixture in memory
-   until a writable, non-trust store is confirmed.
-3. Run **Import Test Certificate**, list it from a new process and try a
-   duplicate import. Use `export user WinceTest <index> <new.der>` to verify
-   exact bytes and rejection of an existing output. After a soft reset, list
-   the fixture again. Run **Remove Test Certificate**, verify that No
-   retains it and Yes removes it, then list again from a new process.
-   Both removal commands match exact input DER bytes and default to No.
-4. Use **List Machine ROOT** for read-only inspection of the already
-   installed CA. Leave that CA and device security settings in place.
-   Execution-trust validation remains deferred. The observed value of 2
-   describes the current process. The authorized before/after procedure is
-   needed to determine which policy or store authorized the launch.
+Earlier runs observed `CeGetCurrentTrust=2 (OEM_CERTIFY_TRUST)` in a
+signed manager process and successfully exercised memory-store import,
+inspection and exact removal. The earlier persistent import failed with
+native `0x00000002` before explicit store creation was added. The trust
+value describes that process. The authorization path and Normal execution
+trust still require a controlled baseline and provisioning run.
 
 ## Build and verification record
 
@@ -249,8 +229,7 @@ use `cargo wince sign` and `cargo wince verify --trust`, both with
   length prefixes for all ten shortcuts. Both refreshes preserved the
   existing signed EXE, certificate exports and XML byte for byte.
 - The deployment changes are host-only. The signed CE binary is the existing
-  build identified above. CERF and physical runs of the regenerated shortcuts
-  remain pending.
+  build identified above. The physical shortcut results are recorded above. A CERF run remains pending.
 
 ### Explicit-store build and verification
 
@@ -274,4 +253,4 @@ use `cargo wince sign` and `cargo wince verify --trust`, both with
   `7257d8edb92099935caec9b8f388f0eb54228d30bca67704fde70796e514822d`.
   Host verification returned `signature=valid` and `host_trust=trusted`.
   The embedded leaf DER matched the prior public leaf byte for byte.
-  CERF and physical runs of this new executable remain pending.
+  The physical feature results are recorded above. A CERF run remains pending.
