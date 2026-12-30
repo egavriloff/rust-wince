@@ -23,7 +23,7 @@ crypt_symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libcry
 for name in CertOpenStore CertCloseStore CertEnumSystemStore CertGetNameStringW CertDeleteCertificateFromStore; do
     grep -Fxq "$name" <<< "$crypt_symbols"
 done
-for name in CeGetCurrentTrust RegOpenKeyExW RegQueryValueExW RegCloseKey; do
+for name in CeGetCurrentTrust RegOpenKeyExW RegQueryValueExW RegCloseKey FindFirstDevice FindNextDevice; do
     grep -Fxq "$name" <<< "$symbols"
 done
 if [[ $1 == test-host ]]; then
@@ -148,7 +148,7 @@ for exe in target/wince/bin/*.exe; do
 done
 if [[ $1 == check-ce ]]; then
     for name in CreateProcessW WaitForSingleObject GetExitCodeProcess TerminateProcess FlushFileBuffers \
-        LoadLibraryW GetProcAddressW FreeLibrary RegOpenKeyExW RegQueryValueExW RegCloseKey; do
+        LoadLibraryW GetProcAddressW FreeLibrary RegOpenKeyExW RegQueryValueExW RegCloseKey FindFirstDevice FindNextDevice; do
         grep -wq "$name" "$audit/signing-wince.exe.txt"
     done
     gallery="$audit/ui-gallery-wince.exe.txt"

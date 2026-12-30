@@ -266,3 +266,13 @@ and physical acceptance procedure.
 
 The [iPAQ execution trust test](execution-trust.md) gives the bundle build,
 the supervised EXE and DLL matrix, manual CAB checks, and report collection.
+
+## Windows CE CAB payload replacement
+
+The [CAB tooling guide](cab-tooling.md) covers read-only inspection,
+replacement, reserved installer data and post-signing preservation checks.
+The signing diagnostic also accepts
+`devices <legacy-name-pattern> <absolute-file-path>` to record Device
+Manager entries and file metadata in a fresh `TrustResults` directory.
+This observation leaves the driver and device configuration untouched.
+[Windows CE Device Manager enumeration](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa447798(v=msdn.10)).

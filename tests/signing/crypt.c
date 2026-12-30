@@ -35,3 +35,17 @@ _Static_assert(sizeof(HKEY) == 4 && sizeof(LONG) == 4, "registry ARM layout");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&RegOpenKeyExW), OpenRegistry), "registry open ABI");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&RegQueryValueExW), QueryRegistry), "registry query ABI");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&RegCloseKey), CloseRegistry), "registry close ABI");
+
+typedef HANDLE (WINAPI *FirstDevice)(DeviceSearchType, LPCVOID, PDEVMGR_DEVICE_INFORMATION);
+typedef BOOL (WINAPI *NextDevice)(HANDLE, PDEVMGR_DEVICE_INFORMATION);
+_Static_assert(DeviceSearchByLegacyName == 0, "legacy-name search enum");
+_Static_assert(sizeof(DEVMGR_DEVICE_INFORMATION) == 1584, "device info size");
+_Static_assert(_Alignof(DEVMGR_DEVICE_INFORMATION) == 4, "device info alignment");
+_Static_assert(offsetof(DEVMGR_DEVICE_INFORMATION, hDevice) == 4, "device handle");
+_Static_assert(offsetof(DEVMGR_DEVICE_INFORMATION, hParentDevice) == 8, "parent handle");
+_Static_assert(offsetof(DEVMGR_DEVICE_INFORMATION, szLegacyName) == 12, "legacy name");
+_Static_assert(offsetof(DEVMGR_DEVICE_INFORMATION, szDeviceKey) == 24, "device key");
+_Static_assert(offsetof(DEVMGR_DEVICE_INFORMATION, szDeviceName) == 544, "device name");
+_Static_assert(offsetof(DEVMGR_DEVICE_INFORMATION, szBusName) == 1064, "bus name");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&FindFirstDevice), FirstDevice), "first device ABI");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&FindNextDevice), NextDevice), "next device ABI");

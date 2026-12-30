@@ -3,6 +3,8 @@
 extern crate alloc;
 
 #[cfg(not(test))]
+mod devices;
+#[cfg(not(test))]
 mod native;
 mod protocol;
 #[cfg(not(test))]
@@ -42,6 +44,11 @@ mod app {
             wince::process::exit(exit);
         }
         let bundle = exe.parent().ok_or(ErrorKind::InvalidInput)?;
+        if let [operation, pattern, image] = args.as_slice()
+            && operation == "devices"
+        {
+            return crate::devices::snapshot(bundle, pattern, Path::new(image));
+        }
         if runner::owns(&exe) {
             return match args.as_slice() {
                 [operation] if operation == "run-all" => runner::run_all(bundle),

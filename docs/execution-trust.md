@@ -140,3 +140,12 @@ The host verifies all signed variants and confirms each signer matches the
 bundled public leaf exactly. It also verifies that both CABs extract the
 same metadata and application. The executable runs and Windows Mobile CAB
 installer behavior still require evidence from the target ROM.
+
+## Reported iPAQ run
+
+The operator subsequently reported that all eight EXE/DLL cases passed on the
+physical HP iPAQ 214. Both signed and unsigned EXE processes returned
+`OEM_CERTIFY_TRUST`. The source report files and ROM build were unavailable
+for independent review. This evidence covers loose EXE and DLL probes.
+CAB installation and authorization of a real driver remain separate device
+checks.

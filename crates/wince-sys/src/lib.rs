@@ -16,6 +16,7 @@ pub mod sync;
 pub mod env;
 
 pub mod crypt;
+pub mod device;
 pub mod gdi;
 pub mod process;
 pub mod winsock;
