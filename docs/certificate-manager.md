@@ -45,52 +45,13 @@ XML requests, test fixture and checksums are in `target/wm6-trust`.
 The device needs only the public materials. The CA PEM is the host
 verification anchor. The provisioning request pins the **leaf** directly.
 
-## Deferred execution-trust procedure
+## Execution trust
 
-Use an authorized management channel for this separate test. The completed
-`WinceTest` validation used the existing device policy with the permanent
-root CA installed. Follow the [iPAQ execution trust test](execution-trust.md)
-for the dedicated bundle, before-and-after matrix and rollback.
-
-Windows Mobile has separate Privileged and Unprivileged Execution Trust
-Authorities and a separate SPC publisher store used for CAB/CPF installation.
-The normal store can still confer privileged execution on a one-tier device.
-Record the actual tier and role in the device management tool before deciding
-whether that behavior is acceptable. A general ROOT import only changes that
-store. Neither CryptoAPI membership nor a successful CAB install determines
-the execution privilege. The provisioning node names below are CSP names,
-and their visibility as named CryptoAPI stores is ROM-dependent.
-[Windows Mobile security model and stores](https://www.behej.com/media/old/docs/Microsoft.Mobile.Development.Handbook.pdf#page=332),
-[CertificateStore provisioning example](https://manualzz.com/doc/1649724/motorola-mc3100-r-integrator-manual).
-
-1. On the iPAQ 214 record the actual ROM, date/time, security configuration
-   and existing Manager connection. Use a Windows host with a functioning,
-   already-authorized ActiveSync or WMDC connection and the Windows Mobile
-   SDK `RapiConfig.exe`, or the existing OEM/enterprise management channel.
-   Save the baseline responses from `RapiConfig.exe /P /M query.xml`.
-   Inspect the returned XML for authorization and per-node errors. Use the
-   device security manager's inventory if a query node is unsupported.
-   [RapiConfig usage](https://trackmyhack504.blogspot.com/2013/01/configuring-hackerssecurity-on-windows.html).
-2. Compare the leaf fingerprint with the table and establish that the exact
-   leaf is absent before installing. If policy and tier permit the Normal
-   trust test, apply `RapiConfig.exe /P /M install-normal.xml` through the
-   same authorized connection. Query again and confirm the exact leaf is
-   present. The XML identifies the leaf using its uppercase SHA-1 DER
-   thumbprint as the CSP node key and carries its public DER in Base64.
-   It contains no policy write, privileged store entry or SPC entry.
-3. If tethered provisioning is denied, use the OEM/operator's accepted
-   Manager channel. An OEM-authorized CPF containing the same XML is an
-   alternative when the existing installer policy and SPC role accept it.
-   The new signer cannot authorize its own bootstrap. The signed manager
-   is a loose EXE, so this workflow needs no new SPC entry. Test privileged
-   execution separately with an explicitly authorized dedicated signer in
-   Privileged Execution Trust Authorities. No privileged provisioning
-   artifact is supplied for this development leaf.
-4. Save the original device responses. For rollback, if this test added the
-   leaf, apply `RapiConfig.exe /P /M remove-normal.xml` via the same
-   authorized channel and query again. Leave an entry that predates the test
-   in place. If trust is cached, compare after a fresh process and the ROM's
-   documented refresh or restart procedure.
+Use the [iPAQ execution trust runner](execution-trust.md) to compare signed
+and unsigned probes under the device's existing configuration. The runner
+records the current policy and store state where the ROM permits reads.
+The earlier desktop provisioning requests belong to the separate
+Certificate Manager bundle and are outside the native runner workflow.
 
 ## Refresh and deploy the public bundle
 
@@ -190,8 +151,9 @@ Earlier runs observed `CeGetCurrentTrust=2 (OEM_CERTIFY_TRUST)` in a
 signed manager process and successfully exercised memory-store import,
 inspection and exact removal. The earlier persistent import failed with
 native `0x00000002` before explicit store creation was added. The trust
-value describes that process. The authorization path and Normal execution
-trust still require a controlled baseline and provisioning run.
+value describes that process. The earlier manual signing probes did not produce reliable records of
+the authorization path. The native runner captures the current policy,
+store state and observed outcomes for a new comparison.
 
 ## Build and verification record
 

@@ -10,7 +10,8 @@ fi
 build=$1
 bundle=${2%/}
 archive=$bundle.zip
-if [[ -e "$bundle" || -L "$bundle" || -e "$archive" || -L "$archive" ]]; then
+if [[ -e "$bundle" || -L "$bundle" || -e "$archive" || -L "$archive" ||
+    -e "$archive.sha256" || -L "$archive.sha256" ]]; then
     echo 'Choose a new bundle directory and ZIP path' >&2
     exit 2
 fi
@@ -44,7 +45,7 @@ cp docs/execution-trust.md "$package/DEVICE-TEST.md"
 "$cli" cert export "$ca" "$desktop/$ca.pem"
 "$cli" cert export "$ca" "$desktop/$ca.der" --format der
 "$cli" cert export "$identity" "$desktop/$identity.der" --format der
-python3 tools/wm6-provision.py "$desktop/$identity.der" "$desktop"
+cp "$desktop/$ca.der" "$desktop/$identity.der" "$device/"
 "$cli" execution-trust-shortcuts "$device"
 
 # Identical installer metadata and unsigned application in both containers.
@@ -71,7 +72,7 @@ for extension in exe dll cab; do
     printf '\n%s\n' "$(basename -- "$signed")"
     "$cli" verify "$signed" --profile "$profile" --trust "$desktop/$ca.pem"
 
-    # Check the embedded signer itself against the exact DER used by the CSP.
+    # Check the embedded signer against the public DER used for device observations.
     osslsigncode extract-signature -in "$signed" -out "$stage/signature.der" >/dev/null
     openssl smime -verify -noverify -inform DER -in "$stage/signature.der" \
         -signer "$stage/signer.pem" -out /dev/null
@@ -79,6 +80,9 @@ for extension in exe dll cab; do
         cmp - "$desktop/$identity.der"
     rm -- "$stage/signature.der" "$stage/signer.pem"
 done
+
+# The supervisor has its own filename so a lost worker command cannot recurse.
+cp "$device/trust-signed.exe" "$device/trust-runner.exe"
 
 for variant in unsigned signed; do
     mkdir "$stage/$variant"
@@ -96,4 +100,8 @@ done
 unzip -tq "$stage/public.zip"
 mv -- "$package" "$bundle"
 mv -- "$stage/public.zip" "$archive"
-shasum -a 256 "$archive"
+(
+    cd -- "$(dirname -- "$archive")"
+    name=$(basename -- "$archive")
+    shasum -a 256 -- "$name" | tee "$name.sha256"
+)

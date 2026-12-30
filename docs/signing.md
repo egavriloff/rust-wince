@@ -211,59 +211,14 @@ disposable signing identity and export its public certificate as
 --format der`. Place the DER beside `wince-test.exe`. The case uses a volatile
 store and requires no device provisioning.
 
-Use the CERF Windows Mobile 6 Professional ROM first and treat the physical
-Windows Mobile 6 Classic reference as a distinct run. Record source revision
-and dirty state, pinned compiler and image identity, SHA-256 of every tested
-EXE/DLL/CAB, certificate fingerprints, profile, UTC/device time, ROM build and
-security policy. Preserve the baseline store state with the authorized
-management tool and plan to remove the test certificates with that tool.
-
-- Build the EXE via `cargo wince build -p signing-wince --release` and the DLL
-  via `bash tests/signing/build-fixture.sh` inside the SDK, or run
-  `make check-ce`. Launch `signing-wince.exe` with no arguments to probe the
-  sibling `signing-fixture.dll`. Use a fresh process for each variant and
-  remove the previous copy after unloading. Keep the fixture basename
-  constant and avoid another DLL with that basename already loaded.
-- Make three fixture sets. Use the unsigned build, a signed copy before
-  provisioning its signer, and the same signed bytes after provisioning.
-  Repeat with each required digest profile. Check the separate EXE-launch
-  outcomes by staging unsigned and signed diagnostic executables. Use a
-  separately authorized diagnostic to test DLL loads even when the candidate
-  EXE fails to start.
-- On successful DLL load, require `WinceSigningMarker` to return
-  `0x57435347`, require `WinceSigningMissing` to fail lookup, and check
-  `FreeLibrary`. Probe a known absent file with
-  `load <absolute fixture path>` for a native failure control. Capture
-  prompt text and `GetLastError` on each failed call. Loading a known test
-  DLL is an execution test. Restrict the probe to this fixture.
-- Run `memory "\Storage Card\release.cer"` for invalid, valid and duplicate
-  DER handling, and `store <name> <user|machine> <certificate.der>` for an
-  exact membership observation. Record unavailable exports and denied store
-  access as observed. If system-store writes are in scope, use an authorized
-  disposable store and confirm duplicate import, native access errors,
-  persistence if intended, and removal using the management channel.
-- Run the same unsigned, signed-before-provisioning and signed-after-provisioning
-  cases with a benign **installable** Windows Mobile CAB. Hold the payload
-  fixed when testing CAB policy and the CAB signer fixed when testing loader
-  policy. Record installer prompts, install role if observable, and whether
-  the installed DLL still has the expected digest and loader result.
-- If privileged operation is required, use an authorized harmless operation
-  with independently documented privilege requirements in the target process
-  or driver context and record allow/deny outcomes. Successful
-  `LoadLibraryW`, a marker return, a host chain result, and store membership
-  do not measure execution level. A normal process loading a DLL and the
-  device's driver activation path are separate checks. Test the latter in the
-  consumer project only after the benign fixture checks.
-- Remove test trust with the authorized management channel. Rerun a
-  signed-before-provisioning case after the applicable reload or reboot to
-  check rollback and trust caching.
-
-| Artifact state | Host expectation | Device observation to record |
-| --- | --- | --- |
-| Unsigned | `signature=unsigned`, nonzero | Allow, prompt, or deny under current unsigned-code or CAB policy |
-| Signed with unprovisioned signer | Valid integrity, trust fails against unrelated host anchors | Allow, prompt, or deny under ROM policy for the unrecognized signer |
-| Same signature after authorized provisioning | Valid integrity, trusted against the supplied host anchor | CAB and loader results separately, then actual privilege level if tested |
-| Covered data modified | `signature=not_verified`, nonzero | Optional rejection control on a disposable test device |
+Run the [native execution trust runner](execution-trust.md) on the HP iPAQ
+214 with the verified public bundle. Its automatic matrix covers both
+EXE variants and both DLL variants with a missing-DLL control. Manual CAB
+shortcuts record installer exit, installed-file state and the installed
+app's execution separately. Preserve the device reports and matching host
+manifest. CERF Windows Mobile 6 Professional is a distinct runtime profile.
+Store reads and observed device behavior cannot identify an authorization
+source by themselves.
 
 ## Initial evidence
 
@@ -310,5 +265,4 @@ for the signed utility, permanent public identity, provisioning requests
 and physical acceptance procedure.
 
 The [iPAQ execution trust test](execution-trust.md) gives the bundle build,
-the loose EXE and DLL matrix, and the controlled CAB and Normal-leaf
-provisioning sequence.
+the supervised EXE and DLL matrix, manual CAB checks, and report collection.
