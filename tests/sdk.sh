@@ -148,9 +148,13 @@ for exe in target/wince/bin/*.exe; do
 done
 if [[ $1 == check-ce ]]; then
     for name in CreateProcessW WaitForSingleObject GetExitCodeProcess TerminateProcess FlushFileBuffers \
-        LoadLibraryW GetProcAddressW FreeLibrary RegOpenKeyExW RegQueryValueExW RegCloseKey FindFirstDevice FindNextDevice; do
+        LoadLibraryW GetModuleHandleW GetProcAddressW FreeLibrary RegOpenKeyExW RegQueryValueExW RegCloseKey FindClose; do
         grep -wq "$name" "$audit/signing-wince.exe.txt"
     done
+    if grep -Eq '\bFind(First|Next)Device\b' "$audit/signing-wince.exe.txt"; then
+        echo "Device Manager queries must resolve at runtime" >&2
+        exit 1
+    fi
     gallery="$audit/ui-gallery-wince.exe.txt"
     grep -Eq '^MajorSubsystemVersion[[:space:]]+5$' "$gallery"
     grep -Eq '^MinorSubsystemVersion[[:space:]]+2$' "$gallery"

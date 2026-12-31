@@ -12,6 +12,24 @@ mod report;
 #[cfg(not(test))]
 mod runner;
 
+fn wifi_snapshot_default(name: Option<&str>, has_arguments: bool) -> bool {
+    !has_arguments
+        && name.is_some_and(|name| name.eq_ignore_ascii_case("WiFi-Device-Diagnostic.exe"))
+}
+
+#[test]
+fn dedicated_wifi_image_starts_a_snapshot_without_a_command_tail() {
+    assert!(wifi_snapshot_default(
+        Some("wifi-device-diagnostic.EXE"),
+        false
+    ));
+    assert!(!wifi_snapshot_default(
+        Some("WiFi-Device-Diagnostic.exe"),
+        true
+    ));
+    assert!(!wifi_snapshot_default(Some("signing-wince.exe"), false));
+}
+
 #[cfg(not(test))]
 mod app {
     use alloc::{format, string::String, vec::Vec};
@@ -44,6 +62,9 @@ mod app {
             wince::process::exit(exit);
         }
         let bundle = exe.parent().ok_or(ErrorKind::InvalidInput)?;
+        if crate::wifi_snapshot_default(exe.file_name(), !args.is_empty()) {
+            return crate::devices::snapshot(bundle, "NDL*", Path::new(r"\Windows\SDIO8686.dll"));
+        }
         if let [operation, pattern, image] = args.as_slice()
             && operation == "devices"
         {

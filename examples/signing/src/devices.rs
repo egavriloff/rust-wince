@@ -3,10 +3,43 @@ use wince::ffi::WideCString;
 use wince::io::{Error, ErrorKind, Result};
 use wince::path::Path;
 use wince_sys::coredll::{FindClose, GetLastError, SetLastError};
-use wince_sys::device::{
-    DEVICE_SEARCH_BY_LEGACY_NAME, DEVMGR_DEVICE_INFORMATION, FindFirstDevice, FindNextDevice,
-};
-use wince_sys::types::{FALSE, INVALID_HANDLE_VALUE, MAX_PATH};
+use wince_sys::device::{DEVICE_SEARCH_BY_LEGACY_NAME, DEVMGR_DEVICE_INFORMATION};
+use wince_sys::env::GetProcAddressW;
+use wince_sys::types::{BOOL, DWORD, FALSE, HANDLE, INVALID_HANDLE_VALUE, LPCVOID, MAX_PATH};
+use wince_sys::window::GetModuleHandleW;
+
+type FirstDevice =
+    unsafe extern "system" fn(DWORD, LPCVOID, *mut DEVMGR_DEVICE_INFORMATION) -> HANDLE;
+type NextDevice = unsafe extern "system" fn(HANDLE, *mut DEVMGR_DEVICE_INFORMATION) -> BOOL;
+
+fn resolve() -> core::result::Result<(FirstDevice, NextDevice), (&'static str, u32)> {
+    let coredll = WideCString::new("coredll.dll").unwrap();
+    // SAFETY: the name is terminated and the module handle is borrowed.
+    let module = unsafe {
+        SetLastError(0);
+        GetModuleHandleW(coredll.as_ptr())
+    };
+    if module.is_null() {
+        return Err(("GetModuleHandleW(COREDLL)", unsafe { GetLastError() }));
+    }
+    let export = |symbol| {
+        let name = WideCString::new(symbol).unwrap();
+        // SAFETY: the borrowed module and terminated name live through lookup.
+        let address = unsafe {
+            SetLastError(0);
+            GetProcAddressW(module, name.as_ptr())
+        };
+        if address.is_null() {
+            Err((symbol, unsafe { GetLastError() }))
+        } else {
+            Ok(address)
+        }
+    };
+    // SAFETY: these names have the checked Windows CE Device Manager ABI.
+    let first = unsafe { core::mem::transmute::<_, FirstDevice>(export("FindFirstDevice")?) };
+    let next = unsafe { core::mem::transmute::<_, NextDevice>(export("FindNextDevice")?) };
+    Ok((first, next))
+}
 
 use crate::native::{ce_version, code, trust};
 use crate::protocol::{json_string, number};
@@ -33,12 +66,16 @@ fn name(field: &[u16]) -> String {
 }
 
 fn devices(pattern: &WideCString) -> (Vec<[String; 4]>, &'static str, Option<u32>, Option<u32>) {
+    let (first, next) = match resolve() {
+        Ok(functions) => functions,
+        Err((operation, code)) => return (Vec::new(), operation, Some(code), None),
+    };
     let mut info = blank();
     // SAFETY: the terminated pattern and writable, initialized CE record
     // live through the call. Device handles in the record are borrowed.
     let search = unsafe {
         SetLastError(0);
-        FindFirstDevice(
+        first(
             DEVICE_SEARCH_BY_LEGACY_NAME,
             pattern.as_ptr().cast(),
             &mut info,
@@ -67,7 +104,7 @@ fn devices(pattern: &WideCString) -> (Vec<[String; 4]>, &'static str, Option<u32
         // SAFETY: the search reference remains owned and the row is writable.
         let ok = unsafe {
             SetLastError(0);
-            FindNextDevice(search, &mut info)
+            next(search, &mut info)
         };
         if ok == FALSE {
             break ("FindNextDevice", Some(unsafe { GetLastError() }));
