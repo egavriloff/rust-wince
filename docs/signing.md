@@ -208,6 +208,10 @@ permissions to select an installation role. One-tier and two-tier policies,
 unsigned-code prompts, and accepted provisioning credentials vary across
 OEM and operator configurations. Installing a general TLS root or importing
 a certificate into a CryptoAPI store only demonstrates that store operation.
+See the [WM6 SDK developer trust investigation](wm6-developer-trust.md) for
+the original certificate CAB, enrollment rights, and the iPAQ validation plan.
+The [provisioning guide](wm6-provisioning.md) covers generation of the XML
+and CAB and the physical test bundle.
 [Microsoft Windows Mobile 6.1 Security Target](https://www.commoncriteriaportal.org/nfs/ccpfiles/files/epfiles/WM6.1_EAL4_ST_1.1.pdf),
 [Microsoft Mobile Development Handbook](https://www.behej.com/media/old/docs/Microsoft.Mobile.Development.Handbook.pdf#page=332).
 
@@ -295,10 +299,11 @@ The compatibility runner digest was
 run `00028591` (the earlier build embedded the same DER fixture), with JSONL SHA-256
 `8343aa1331fd671e6134c95402f0fc6e1fb0d6148e214da2ed0942ab25bf13d4`.
 
-The CERF run recorded here did not provision execution or SPC trust. A
-subsequent iPAQ 214 run confirmed persistent CryptoAPI store writes and
-removal. Execution authorization and CAB install policy still require the
-controlled physical-device test.
+This CERF run used the existing policy and store contents. In a later
+[physical iPAQ 214 run](wm6-provisioning.md#результаты-физического-теста-hp-ipaq-214),
+the provisioned developer leaf survived two soft resets. The existing
+developer-signed p44 CAB installed and Wi-Fi associated with a MikroTik access
+point on that device.
 
 ## Certificate Manager follow-up
 
