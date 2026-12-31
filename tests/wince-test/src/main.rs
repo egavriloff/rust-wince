@@ -179,3 +179,7 @@ mod net_host;
 pub mod process;
 #[cfg(test)]
 mod process_host;
+
+#[cfg(test)]
+#[path = "../../../examples/cert-manager/src/csp_xml.rs"]
+mod csp_xml;

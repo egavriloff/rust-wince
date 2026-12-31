@@ -2,6 +2,10 @@
 
 extern crate alloc;
 
+mod csp;
+mod csp_xml;
+mod persistence;
+
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::fmt::Write as _;
 use wince::certificates::{Access, CertStore, Location, system_stores};
@@ -12,7 +16,7 @@ use wince::io::{Error, ErrorKind, Read, Write as _};
 type Result<T> = core::result::Result<T, Box<dyn core::error::Error>>;
 
 const LIMIT: usize = 1024 * 1024;
-const HELP: &str = "Commands\n  stores\n  diagnostics\n  create-store <user|machine> <store>\n  list <user|machine> <store>\n  export <user|machine> <store> <index> <new.der>\n  import <user|machine> <store> <file.der>\n  remove <user|machine> <store> <exact.der>\n  memory <file.der>";
+const HELP: &str = "Commands\n  stores\n  diagnostics\n  create-store <user|machine> <store>\n  list <user|machine> <store> [exact.der]\n  export <user|machine> <store> <index> <new.der>\n  import <user|machine> <store> <file.der>\n  remove <user|machine> <store> <exact.der>\n  memory <file.der>\n  persistence <mode>";
 
 #[wince::main]
 fn main() {
@@ -140,7 +144,13 @@ fn trust() -> String {
     )
 }
 
-fn confirm_remove(scope: &str, store: &str, der: &[u8]) -> Result<bool> {
+fn confirm_change(
+    verb: &str,
+    preposition: &str,
+    scope: &str,
+    store: &str,
+    der: &[u8],
+) -> Result<bool> {
     // Parse the public input in memory so the confirmation identifies it.
     let mut memory = CertStore::memory()?;
     memory.add_der(der)?;
@@ -152,9 +162,9 @@ fn confirm_remove(scope: &str, store: &str, der: &[u8]) -> Result<bool> {
         Ok(())
     })?;
     let message = WideCString::new(&format!(
-        "Remove the exact input certificate from {scope}/{store}?\nSubject: {subject}\nIssuer: {issuer}"
+        "{verb} the exact input certificate {preposition} {scope}/{store}?\nSubject: {subject}\nIssuer: {issuer}"
     )).ok_or(Error::from(ErrorKind::InvalidData))?;
-    let title = WideCString::new("Confirm certificate removal").unwrap();
+    let title = WideCString::new("Confirm certificate store change").unwrap();
     // SAFETY: both UTF-16 strings remain live through the modal call.
     let answer = unsafe {
         wince_sys::coredll::MessageBoxW(
@@ -175,6 +185,22 @@ fn confirm_remove(scope: &str, store: &str, der: &[u8]) -> Result<bool> {
 fn run(args: &[String]) -> Result<String> {
     match args {
         [] => Ok(format!("{}\n\n{}\n\n{HELP}", trust(), stores())),
+        [op, mode]
+            if op == "persistence"
+                && matches!(
+                    mode.as_str(),
+                    "baseline"
+                        | "commit"
+                        | "after-commit-reset"
+                        | "crypto-remove"
+                        | "csp-query"
+                        | "csp-install"
+                        | "after-csp-reset"
+                        | "csp-remove"
+                ) =>
+        {
+            persistence::run(mode)
+        }
         [op] if op == "stores" => Ok(stores()),
         [op] if op == "diagnostics" => Ok(trust()),
         [op, scope, name] if op == "create-store" => {
@@ -184,11 +210,14 @@ fn run(args: &[String]) -> Result<String> {
             CertStore::system(&store, location, Access::ReadOnly)?.close()?;
             Ok(format!("Created and reopened {scope}/{name}."))
         }
-        [op, scope, name] if op == "list" => {
+        [op, scope, name] | [op, scope, name, _] if op == "list" => {
+            let expected = args.get(3).map(|path| read_der(path)).transpose()?;
             let mut store = open(scope, name, Access::ReadOnly)?;
             let mut output = format!("{scope}/{name}\n");
             let mut index = 0;
+            let mut exact_match = false;
             store.inspect(|cert| {
+                exact_match |= expected.as_deref() == Some(cert.der);
                 let _ = writeln!(
                     output,
                     "[{index}] {}\n  Issuer: {}\n  DER bytes: {}",
@@ -200,6 +229,9 @@ fn run(args: &[String]) -> Result<String> {
                 Ok(())
             })?;
             let _ = writeln!(output, "Certificates: {index}");
+            if expected.is_some() {
+                output = format!("Exact input DER match: {exact_match}\n{output}");
+            }
             Ok(output)
         }
         [op, scope, name, index, path] if op == "export" => {
@@ -231,9 +263,30 @@ fn run(args: &[String]) -> Result<String> {
         }
         [op, scope, name, path] if op == "import" => {
             let der = read_der(path)?;
+            let privileged = scope == "machine"
+                && name.eq_ignore_ascii_case("Privileged Execution Trust Authorities");
+            if privileged {
+                if open(scope, name, Access::ReadOnly)?.contains_der(&der)? {
+                    return Ok("The exact DER is already present.".into());
+                }
+                if !confirm_change("Import", "into", scope, name, &der)? {
+                    return Ok("Cancelled.".into());
+                }
+            }
             let mut store = open(scope, name, Access::ReadWrite)?;
             store.add_der(&der)?;
             store.close()?;
+            if privileged {
+                if !open(scope, name, Access::ReadOnly)?.contains_der(&der)? {
+                    return Err(
+                        "Import returned success but the reopened store has no exact match.".into(),
+                    );
+                }
+                return Ok(
+                    "Imported one public DER certificate. Exact match confirmed after reopen."
+                        .into(),
+                );
+            }
             Ok("Imported one public DER certificate.".into())
         }
         [op, scope, name, path] if op == "remove" => {
@@ -241,7 +294,7 @@ fn run(args: &[String]) -> Result<String> {
             if !open(scope, name, Access::ReadOnly)?.contains_der(&der)? {
                 return Err("No exact DER match in the existing store.".into());
             }
-            if !confirm_remove(scope, name, &der)? {
+            if !confirm_change("Remove", "from", scope, name, &der)? {
                 return Ok("Cancelled.".into());
             }
             let mut store = open(scope, name, Access::ReadWrite)?;

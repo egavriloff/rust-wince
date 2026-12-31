@@ -24,11 +24,17 @@ pub const CERT_STORE_OPEN_EXISTING_FLAG: DWORD = 0x4000;
 pub const CERT_STORE_READONLY_FLAG: DWORD = 0x8000;
 pub const CERT_SYSTEM_STORE_CURRENT_USER: DWORD = 0x0001_0000;
 pub const CERT_SYSTEM_STORE_LOCAL_MACHINE: DWORD = 0x0002_0000;
+pub const CERT_STORE_CTRL_COMMIT: DWORD = 3;
+pub const CERT_ACCESS_STATE_PROP_ID: DWORD = 14;
+pub const CERT_ACCESS_STATE_WRITE_PERSIST_FLAG: DWORD = 1;
 pub const CERT_STORE_ADD_NEW: DWORD = 1;
 pub const CRYPT_E_NOT_FOUND: DWORD = 0x8009_2004;
 
 pub type CertOpenStore =
     unsafe extern "system" fn(*const u8, DWORD, HCRYPTPROV, DWORD, LPCVOID) -> HCERTSTORE;
+pub type CertGetCertificateContextProperty =
+    unsafe extern "system" fn(PCCERT_CONTEXT, DWORD, LPVOID, *mut DWORD) -> BOOL;
+pub type CertControlStore = unsafe extern "system" fn(HCERTSTORE, DWORD, DWORD, LPCVOID) -> BOOL;
 pub type CertCloseStore = unsafe extern "system" fn(HCERTSTORE, DWORD) -> BOOL;
 pub type CertEnumCertificatesInStore =
     unsafe extern "system" fn(HCERTSTORE, PCCERT_CONTEXT) -> PCCERT_CONTEXT;

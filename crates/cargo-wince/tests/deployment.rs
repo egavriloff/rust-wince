@@ -171,3 +171,63 @@ fn generates_unified_runner_and_manual_cab_links() {
         );
     }
 }
+
+#[test]
+fn generates_exact_privileged_leaf_commands_and_argument_free_wifi_launch() {
+    let root = Scratch::new("privileged-trust-links");
+    fs::write(
+        root.0.join(".env"),
+        "WINCE_DEVICE_DEPLOY_DIR='\\Storage Card\\Wince Trust\\'\n",
+    )
+    .unwrap();
+    run(root.cli().args(["privileged-trust-shortcuts", "bundle"]));
+    let target = r#""\Storage Card\Wince Trust\cert-manager-signed.exe""#;
+    let leaf = r#""\Storage Card\Wince Trust\wince-development.der""#;
+    let store = r#""Privileged Execution Trust Authorities""#;
+    for (name, action) in [("Import", "import"), ("List", "list"), ("Remove", "remove")] {
+        assert_eq!(
+            read_command(&root, &format!("bundle/{name} Privileged.lnk")),
+            format!("{target} {action} machine {store} {leaf}")
+        );
+    }
+    assert_eq!(
+        read_command(
+            &root,
+            "bundle/WiFiDriverValidation/Record Wi-Fi Device State.lnk"
+        ),
+        r#""\Storage Card\Wince Trust\WiFiDriverValidation\WiFi-Device-Diagnostic.exe""#
+    );
+    assert_eq!(fs::read_dir(root.0.join("bundle")).unwrap().count(), 4);
+}
+
+#[test]
+fn persistence_shortcuts_use_the_configured_path_and_keep_each_write_separate() {
+    let root = Scratch::new("persistence-links");
+    run(root.cli().args([
+        "privileged-persistence-shortcuts",
+        "bundle",
+        "--device-dir",
+        r"\Storage Card\Trust",
+    ]));
+    let executable = r#""\Storage Card\Trust\cert-manager-signed.exe""#;
+    let links = [
+        ("01 Baseline", "baseline"),
+        ("02 Import and Commit", "commit"),
+        ("03 Check After Commit Reset", "after-commit-reset"),
+        ("04 CryptoAPI Rollback", "crypto-remove"),
+        ("05 CSP Query", "csp-query"),
+        ("06 CSP Install", "csp-install"),
+        ("07 Check After CSP Reset", "after-csp-reset"),
+        ("08 CSP Rollback", "csp-remove"),
+    ];
+    assert_eq!(
+        fs::read_dir(root.0.join("bundle")).unwrap().count(),
+        links.len()
+    );
+    for (name, mode) in links {
+        assert_eq!(
+            read_command(&root, &format!("bundle/{name}.lnk")),
+            format!("{executable} persistence {mode}")
+        );
+    }
+}

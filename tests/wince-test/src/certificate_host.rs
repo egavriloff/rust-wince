@@ -6,12 +6,21 @@ use crate::{
 };
 use core::ffi::c_void;
 use std::cell::{Cell, RefCell};
-use wince_sys::{coredll::SetLastError, env::HCRYPTPROV, types::HANDLE};
+use wince_sys::{
+    coredll::SetLastError,
+    crypt::{CERT_CONTEXT, PCCERT_CONTEXT},
+    env::HCRYPTPROV,
+    types::HANDLE,
+};
 
 std::thread_local! {
     static CREATED: Cell<bool> = const { Cell::new(false) };
     static OPENS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
     static CLOSES: Cell<u32> = const { Cell::new(0) };
+    static COMMIT: Cell<Option<u32>> = const { Cell::new(None) };
+    static CONTROLS: Cell<u32> = const { Cell::new(0) };
+    static PROP_SIZE: Cell<u32> = const { Cell::new(4) };
+    static CONTEXT_FREES: Cell<u32> = const { Cell::new(0) };
     static UNLOADS: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -45,8 +54,21 @@ extern "system" fn GetProcAddressW(_: HANDLE, name: *const u16) -> *mut c_void {
         open as *mut c_void
     } else if is_export(name, "CertCloseStore") {
         close as *mut c_void
+    } else if is_export(name, "CertEnumCertificatesInStore") {
+        enumerate as *mut c_void
+    } else if is_export(name, "CertFreeCertificateContext") {
+        free as *mut c_void
+    } else if is_export(name, "CertGetCertificateContextProperty") {
+        access_property as *mut c_void
+    } else if is_export(name, "CertControlStore") {
+        if COMMIT.get().is_none() {
+            unsafe { SetLastError(127) };
+            core::ptr::null_mut()
+        } else {
+            control as *mut c_void
+        }
     } else {
-        // The store operations are resolved eagerly but never invoked here.
+        // Store add is resolved eagerly but is never invoked by this fixture.
         unused_export as *mut c_void
     }
 }
@@ -145,4 +167,89 @@ fn invalid_local_names_are_rejected_before_native_open() {
     }
     OPENS.with_borrow(|calls| assert!(calls.is_empty()));
     assert_eq!(UNLOADS.get(), 0);
+}
+
+extern "system" fn control(handle: HANDLE, flags: u32, kind: u32, parameter: *const c_void) -> i32 {
+    assert_eq!(
+        (handle, flags, kind, parameter),
+        (core::ptr::dangling_mut(), 0, 3, core::ptr::null())
+    );
+    CONTROLS.set(CONTROLS.get() + 1);
+    let status = COMMIT.get().unwrap();
+    unsafe { SetLastError(status) };
+    i32::from(status == 0)
+}
+
+#[test]
+fn commit_is_optional_and_preserves_provider_errors() {
+    let name = WideCString::new("WinceTest").unwrap();
+    let mut store = CertStore::create_system(&name, Location::CurrentUser).unwrap();
+    assert_eq!(store.commit().unwrap_err().raw_os_error(), Some(127));
+    COMMIT.set(Some(50));
+    assert_eq!(store.commit().unwrap_err().raw_os_error(), Some(50));
+    COMMIT.set(Some(0));
+    store.commit().unwrap();
+    store.close().unwrap();
+
+    let mut read_only = CertStore::system(&name, Location::CurrentUser, Access::ReadOnly).unwrap();
+    assert_eq!(
+        read_only.commit().unwrap_err().kind(),
+        ErrorKind::PermissionDenied
+    );
+    assert_eq!(CONTROLS.get(), 2);
+}
+
+static DER_FIXTURE: [u8; 2] = [7, 8];
+
+extern "system" fn enumerate(handle: HANDLE, previous: PCCERT_CONTEXT) -> PCCERT_CONTEXT {
+    if !previous.is_null() {
+        free(previous);
+        unsafe { SetLastError(0x80092004) };
+        return core::ptr::null();
+    }
+    Box::into_raw(Box::new(CERT_CONTEXT {
+        dwCertEncodingType: 1,
+        pbCertEncoded: DER_FIXTURE.as_ptr(),
+        cbCertEncoded: 2,
+        pCertInfo: core::ptr::null(),
+        hCertStore: handle,
+    }))
+}
+
+extern "system" fn free(context: PCCERT_CONTEXT) -> i32 {
+    // SAFETY: this fixture allocated the context with Box::into_raw.
+    unsafe { drop(Box::from_raw(context.cast_mut())) };
+    CONTEXT_FREES.set(CONTEXT_FREES.get() + 1);
+    1
+}
+
+extern "system" fn access_property(
+    context: PCCERT_CONTEXT,
+    property: u32,
+    value: *mut c_void,
+    size: *mut u32,
+) -> i32 {
+    assert!(!context.is_null());
+    assert_eq!(property, 14);
+    // SAFETY: the tested wrapper supplies a writable DWORD and size.
+    unsafe {
+        assert_eq!(*size, 4);
+        *value.cast::<u32>() = 1;
+        *size = PROP_SIZE.get();
+    }
+    1
+}
+
+#[test]
+fn access_state_checks_exact_der_and_validates_property_length() {
+    let name = WideCString::new("WinceTest").unwrap();
+    let mut store = CertStore::create_system(&name, Location::CurrentUser).unwrap();
+    assert_eq!(store.access_state_der(&DER_FIXTURE).unwrap(), Some(1));
+    assert_eq!(store.access_state_der(&[9]).unwrap(), None);
+    PROP_SIZE.set(2);
+    assert_eq!(
+        store.access_state_der(&DER_FIXTURE).unwrap_err().kind(),
+        ErrorKind::InvalidData
+    );
+    assert_eq!(CONTEXT_FREES.get(), 3);
 }

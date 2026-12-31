@@ -150,6 +150,8 @@ fn execute() -> Result<(), String> {
         Some("shortcut") => return shortcut::execute(args),
         Some("cert-manager-shortcuts") => return shortcut::cert_manager(args),
         Some("execution-trust-shortcuts") => return shortcut::execution_trust(args),
+        Some("privileged-trust-shortcuts") => return shortcut::privileged_trust(args),
+        Some("privileged-persistence-shortcuts") => return shortcut::privileged_persistence(args),
         Some("--help" | "help") => {
             println!(
                 "cargo wince build -p <package> --release [--hi-res] [--signed-out <path> [--sign-with <identity>] [--sign-profile <profile>] [--signing-home <directory>]]"

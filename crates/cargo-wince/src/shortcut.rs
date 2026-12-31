@@ -5,7 +5,9 @@ use crate::config::Config;
 
 pub const USAGE: &str = "cargo wince shortcut <output.lnk> <device-exe> [<argument> ...]
 cargo wince cert-manager-shortcuts <host-directory> [--device-dir <device-directory>]
-cargo wince execution-trust-shortcuts <host-directory> [--device-dir <device-directory>]";
+cargo wince execution-trust-shortcuts <host-directory> [--device-dir <device-directory>]
+cargo wince privileged-trust-shortcuts <host-directory> [--device-dir <device-directory>]
+cargo wince privileged-persistence-shortcuts <host-directory> [--device-dir <device-directory>]";
 
 const MAX_COMMAND_LEN: usize = 255; // CE's 256-character target buffer includes its terminator.
 
@@ -94,6 +96,14 @@ pub fn execution_trust(args: impl Iterator<Item = String>) -> Result<(), String>
     write_batch(args, execution_trust_links)
 }
 
+pub fn privileged_trust(args: impl Iterator<Item = String>) -> Result<(), String> {
+    write_batch(args, privileged_trust_links)
+}
+
+pub fn privileged_persistence(args: impl Iterator<Item = String>) -> Result<(), String> {
+    write_batch(args, persistence_links)
+}
+
 type ShortcutBatch = Vec<(&'static str, String)>;
 
 fn write_batch(
@@ -116,9 +126,16 @@ fn write_batch(
     let shortcuts = links(directory.trim_end_matches('\\'))?;
 
     let output = Path::new(output);
-    fs::create_dir_all(output).map_err(|error| format!("Create {}: {error}", output.display()))?;
     for (name, contents) in shortcuts {
-        write_shortcut(&output.join(name), &contents)?;
+        let path = output.join(name);
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("Create {}: {error}", parent.display()))?;
+        }
+        write_shortcut(&path, &contents)?;
         println!("{name}");
     }
     Ok(())
@@ -171,6 +188,56 @@ fn execution_trust_links(directory: &str) -> Result<ShortcutBatch, String> {
         .into_iter()
         .map(|(name, args)| Ok((name, encode(&runner, args)?)))
         .collect()
+}
+
+fn privileged_trust_links(directory: &str) -> Result<ShortcutBatch, String> {
+    let manager = format!(r"{directory}\cert-manager-signed.exe");
+    let leaf = format!(r"{directory}\wince-development.der");
+    let wifi = format!(r"{directory}\WiFiDriverValidation\WiFi-Device-Diagnostic.exe");
+    let store = "Privileged Execution Trust Authorities";
+    let commands: [(&str, &str, &[&str]); 4] = [
+        (
+            "Import Privileged.lnk",
+            &manager,
+            &["import", "machine", store, &leaf],
+        ),
+        (
+            "List Privileged.lnk",
+            &manager,
+            &["list", "machine", store, &leaf],
+        ),
+        (
+            "Remove Privileged.lnk",
+            &manager,
+            &["remove", "machine", store, &leaf],
+        ),
+        (
+            "WiFiDriverValidation/Record Wi-Fi Device State.lnk",
+            &wifi,
+            &[],
+        ),
+    ];
+    commands
+        .into_iter()
+        .map(|(name, executable, args)| Ok((name, encode(executable, args)?)))
+        .collect()
+}
+
+fn persistence_links(directory: &str) -> Result<ShortcutBatch, String> {
+    let executable = format!(r"{directory}\cert-manager-signed.exe");
+    [
+        ("01 Baseline.lnk", "baseline"),
+        ("02 Import and Commit.lnk", "commit"),
+        ("03 Check After Commit Reset.lnk", "after-commit-reset"),
+        ("04 CryptoAPI Rollback.lnk", "crypto-remove"),
+        ("05 CSP Query.lnk", "csp-query"),
+        ("06 CSP Install.lnk", "csp-install"),
+        ("07 Check After CSP Reset.lnk", "after-csp-reset"),
+        ("08 CSP Rollback.lnk", "csp-remove"),
+    ]
+    .into_iter()
+    .map(|(name, mode)| Ok((name, encode(&executable, &["persistence", mode])?)))
+    .collect()
 }
 
 #[cfg(test)]

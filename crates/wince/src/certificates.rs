@@ -161,7 +161,10 @@ impl Library {
     fn lookup(&self, name: &'static str, target: &Target) -> Result<*mut c_void> {
         let wide = WideCString::new(name).expect("static export name");
         // SAFETY: the module and terminated name remain live during lookup.
-        let ptr = unsafe { GetProcAddressW(self.0, wide.as_ptr()) };
+        let ptr = unsafe {
+            SetLastError(0);
+            GetProcAddressW(self.0, wide.as_ptr())
+        };
         if ptr.is_null() {
             Err(target.error(name, io::Error::last_os_error()))
         } else {
@@ -434,7 +437,10 @@ impl CertStore {
         }
         // SAFETY: the provider is a documented numeric identifier. It takes
         // null for memory or a live, terminated UTF-16 store name for system.
-        let handle = unsafe { (api.open)(provider as *const u8, 0, 0, flags, arg) };
+        let handle = unsafe {
+            SetLastError(0);
+            (api.open)(provider as *const u8, 0, 0, flags, arg)
+        };
         if handle.is_null() {
             return Err(target.error(operation, io::Error::last_os_error()));
         }
@@ -467,6 +473,30 @@ impl CertStore {
         }
     }
 
+    /// Request a normal commit on an open writable store. The provider may
+    /// already persist changes automatically, or may return an unsupported
+    /// error. A successful call is not a reboot-persistence observation.
+    pub fn commit(&mut self) -> Result<()> {
+        let operation = "CertControlStore(CERT_STORE_CTRL_COMMIT)";
+        if self.access == Access::ReadOnly {
+            return Err(self.target.error(operation, ErrorKind::PermissionDenied));
+        }
+        let address = self.api.library.lookup("CertControlStore", &self.target)?;
+        // SAFETY: this is the documented CRYPT32 export and a live store
+        // handle. CE requires a null parameter for COMMIT and zero flags
+        // request ordinary commit without a forced write.
+        let ok = unsafe {
+            let control = core::mem::transmute::<_, CertControlStore>(address);
+            SetLastError(0);
+            control(self.handle, 0, CERT_STORE_CTRL_COMMIT, null())
+        };
+        if ok == 0 {
+            Err(self.target.error(operation, io::Error::last_os_error()))
+        } else {
+            Ok(())
+        }
+    }
+
     /// Import one public X.509 DER certificate with ADD_NEW disposition.
     /// A duplicate or policy denial returns the native error without replacing
     /// any existing certificate or properties.
@@ -485,6 +515,7 @@ impl CertStore {
         // SAFETY: the input is live for size bytes. No output context is
         // requested, and CryptoAPI copies the certificate on success.
         let ok = unsafe {
+            SetLastError(0);
             (self.api.add)(
                 self.handle,
                 X509_ASN_ENCODING,
@@ -519,6 +550,47 @@ impl CertStore {
 
     fn any_der(&mut self, mut matches: impl FnMut(&[u8]) -> bool) -> Result<bool> {
         self.visit_context(|_, der| Ok(matches(der)))
+    }
+
+    /// Return the provider's raw CE access-state flags for an exact match.
+    /// The write-persist bit describes the provider, not a completed flush.
+    pub fn access_state_der(&mut self, expected: &[u8]) -> Result<Option<DWORD>> {
+        let target = &self.target;
+        let operation = "CertGetCertificateContextProperty(CERT_ACCESS_STATE_PROP_ID)";
+        let address = self
+            .api
+            .library
+            .lookup("CertGetCertificateContextProperty", target)?;
+        // SAFETY: this is the named, documented CRYPT32 property export.
+        let property =
+            unsafe { core::mem::transmute::<_, CertGetCertificateContextProperty>(address) };
+        let mut state = None;
+        self.visit_context(|context, der| {
+            if der != expected {
+                return Ok(false);
+            }
+            let mut value = 0u32;
+            let mut size = core::mem::size_of::<DWORD>() as DWORD;
+            // SAFETY: the matching context is live, and the output is a DWORD.
+            let ok = unsafe {
+                SetLastError(0);
+                property(
+                    context.ptr,
+                    CERT_ACCESS_STATE_PROP_ID,
+                    (&mut value as *mut DWORD).cast(),
+                    &mut size,
+                )
+            };
+            if ok == 0 {
+                return Err(target.error(operation, io::Error::last_os_error()));
+            }
+            if size != core::mem::size_of::<DWORD>() as DWORD {
+                return Err(target.error(operation, ErrorKind::InvalidData));
+            }
+            state = Some(value);
+            Ok(true)
+        })?;
+        Ok(state)
     }
 
     /// Enumerate public DER plus subject and issuer display names.

@@ -20,9 +20,12 @@ done < <(sed -n 's/^API(\([^,]*\),.*/\1/p' tests/ui.c)
 # CE documents CertEnumSystemStore, although the bundled wincrypt.h omits it.
 crypt_symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libcrypt32.a |
     awk '$2 == "T" { print $3 }')
-for name in CertOpenStore CertCloseStore CertEnumSystemStore CertGetNameStringW CertDeleteCertificateFromStore; do
+for name in CertOpenStore CertCloseStore CertEnumSystemStore CertGetNameStringW CertDeleteCertificateFromStore CertControlStore CertGetCertificateContextProperty CryptHashCertificate; do
     grep -Fxq "$name" <<< "$crypt_symbols"
 done
+aygshell_symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libaygshell.a |
+    awk '$2 == "T" { print $3 }')
+grep -Fxq DMProcessConfigXML <<< "$aygshell_symbols"
 for name in CeGetCurrentTrust RegOpenKeyExW RegQueryValueExW RegCloseKey FindFirstDevice FindNextDevice; do
     grep -Fxq "$name" <<< "$symbols"
 done
