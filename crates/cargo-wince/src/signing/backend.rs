@@ -30,7 +30,13 @@ pub trait Authenticode {
         password: &Path,
         profile: Profile,
     ) -> Result<(), String>;
-    fn verify(&self, input: &Path, anchors: Option<&Path>, profile: Profile) -> Result<(), String>;
+    fn verify(
+        &self,
+        input: &Path,
+        anchors: Option<&Path>,
+        expected_signer: Option<&Path>,
+        profile: Profile,
+    ) -> Result<(), String>;
 }
 
 pub struct SigningTools;
@@ -38,6 +44,8 @@ pub struct SigningTools;
 fn execute(command: &mut Command) -> Result<Output, String> {
     command
         .env("LC_ALL", "C")
+        .env_remove("WINCE_SIGN_PASSWORD_FILE")
+        .env_remove("WINCE_SIGN_ISSUER_PASSWORD_FILE")
         .stdin(Stdio::null())
         .output()
         .map_err(|error| format!("Could not run {:?}: {error}", command.get_program()))
@@ -192,7 +200,7 @@ impl Authenticode for SigningTools {
         if extract(&snapshot, &stage.0.join("previous.der"))? {
             return Err("Input already has an embedded signature".to_owned());
         }
-        checked(
+        let result = execute(
             Command::new("osslsigncode")
                 .args(["sign", "-h", profile.digest(), "-certs"])
                 .arg(&identity.cert)
@@ -205,13 +213,21 @@ impl Authenticode for SigningTools {
                 .arg("-out")
                 .arg(output),
         )?;
+        if !result.status.success() {
+            return Err(format!("osslsigncode signing failed ({})", result.status));
+        }
         let signer = verify_integrity(output, &stage.0, format, profile)?
             .ok_or("Signing backend did not embed a signature")?;
-        check_eku(&signer)?;
-        Ok(())
+        check_signer(&signer, &identity.cert)
     }
 
-    fn verify(&self, input: &Path, anchors: Option<&Path>, profile: Profile) -> Result<(), String> {
+    fn verify(
+        &self,
+        input: &Path,
+        anchors: Option<&Path>,
+        expected_signer: Option<&Path>,
+        profile: Profile,
+    ) -> Result<(), String> {
         let stage = Scratch::new(&std::env::temp_dir())?;
         let snapshot = stage.0.join("input");
         fs::copy(input, &snapshot).map_err(|e| e.to_string())?;
@@ -229,6 +245,13 @@ impl Authenticode for SigningTools {
             }
         };
         println!("signature=valid");
+        if let Some(expected) = expected_signer {
+            if let Err(error) = check_signer(&signer, expected) {
+                println!("signer_identity=not_matched\nhost_trust=not_evaluated");
+                return Err(error);
+            }
+            println!("signer_identity=matched");
+        }
         let Some(anchors) = anchors else {
             println!("host_trust=not_requested");
             return Ok(());
@@ -259,6 +282,22 @@ impl Authenticode for SigningTools {
         println!("host_trust=trusted");
         Ok(())
     }
+}
+
+fn check_signer(signer: &Path, expected: &Path) -> Result<(), String> {
+    let der = |path: &Path| {
+        checked(
+            Command::new("openssl")
+                .args(["x509", "-in"])
+                .arg(path)
+                .args(["-outform", "DER"]),
+        )
+        .map(|output| output.stdout)
+    };
+    if der(signer)? != der(expected)? {
+        return Err("Embedded signer does not match the selected certificate".to_owned());
+    }
+    check_eku(signer)
 }
 
 fn extract(input: &Path, signature: &Path) -> Result<bool, String> {

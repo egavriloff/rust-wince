@@ -27,6 +27,7 @@ access checks. The diagnostic uses memory writes and read-only system queries.
 | Question | Authority | Result |
 | --- | --- | --- |
 | Do the covered bytes match the authenticated content? | Host `verify` | `signature=valid`, `unsigned`, or `not_verified` |
+| Is the primary signer the selected developer certificate? | Host `verify --identity` | `signer_identity=matched` or `not_matched` |
 | Does the signer chain to the supplied host anchors with the requested host policy? | Host `verify --trust` | `host_trust=trusted` or `not_established` |
 | May this package install or this code execute, and at which privilege level? | Device CAB installer, security loader and ROM policy | Measure on the identified ROM. Host output is `device_authorization=not_evaluated`. |
 
@@ -83,6 +84,7 @@ For each setting, precedence is CLI flag, process environment, local
 | Keystore | `--signing-home` | `WINCE_SIGNING_HOME`, with `WINCE_SIGN_KEYSTORE` as a compatibility alias | Required for keystore operations |
 | Signer | `sign --identity` or `build --sign-with` | `WINCE_SIGNING_IDENTITY` | Required for signing |
 | Profile | `--profile` or `build --sign-profile` | `WINCE_SIGNING_PROFILE` | `modern` |
+| Build publication | `--signed` or `--unsigned` | `WINCE_BUILD_SIGNING` (`required` or `unsigned`) | `unsigned` |
 | Device deployment directory | `cert-manager-shortcuts --device-dir` | `WINCE_DEVICE_DEPLOY_DIR` | Required for Certificate Manager shortcuts |
 
 Use an absolute CE path such as `\WinceTrust` for the deployment directory.
@@ -91,8 +93,10 @@ The parser preserves its backslashes as written.
 Within each configuration layer, the new home name takes precedence over
 the alias. The process environment alias still wins over a project-local
 new name. Certificate generation, import and export retain their explicit
-positional identity. A build signs only when `--signed-out` is supplied.
-Neither configured defaults nor a plain Cargo build turns signing on.
+positional identity. A configured identity or profile alone keeps the existing
+unsigned build behavior. Set `WINCE_BUILD_SIGNING=required` to enable automatic
+signing for `cargo wince build` and `cargo wince finalize` in the project. Plain
+`cargo build` continues to use Cargo’s own build path.
 
 Supply `WINCE_SIGN_PASSWORD_FILE` and, for CA issuance,
 `WINCE_SIGN_ISSUER_PASSWORD_FILE` through the process environment. Keep
@@ -128,29 +132,67 @@ copy. Only public certificates and signed artifacts leave the signing host.
 
 ## Build and package order
 
-For Docker builds, sign on the host after the existing CE strip step. Use the
-workspace-built CLI to avoid an older installed copy. On a build machine
-with the backend executables and a private key store already available,
-`cargo wince build -p hello-wince --release --sign-with release
---signed-out target/wince/bin/hello-signed.exe` performs the same operation
-after stripping. Use `--sign-profile legacy-ce-sha1` on the build command
-when applicable. Each signed output must have a new path.
-
-For the first consumer, pass the existing unsigned ARM DLL to the signing
-command, then give the signed DLL to the project's CAB authoring step. Sign
-the final CAB after the packager has included the signed payload and finished
-all metadata and setup actions.
+On a machine with the CE compiler and signing tools, the standard build can
+publish a signed EXE directly after stripping. For Windows Mobile 6, select
+the established developer identity and legacy CE signing profile.
 
 ```sh
-cargo wince sign input/driver.dll staged/driver.dll --identity release
-cargo wince verify staged/driver.dll --trust release-ca.pem
+cargo wince build -p hello-wince --release --signed \
+    --sign-with wince-development --sign-profile legacy-ce-sha1
+cargo wince verify target/wince/bin/hello-wince.exe \
+    --identity wince-development --profile legacy-ce-sha1
 
-# Use the existing Windows CE CAB packager with staged/driver.dll.
-cargo wince sign out/installer.cab out/installer-signed.cab --identity release
-cargo wince verify out/installer-signed.cab --trust release-ca.pem
+cargo wince build -p hello-wince --release --unsigned
 ```
 
-Use the packager's deployment layout and validate it on the target. A valid
+With `WINCE_BUILD_SIGNING=required`, the first command can omit `--signed`.
+`--unsigned` overrides that setting and needs no signing credentials. The
+older `build --signed-out <new-path>` still publishes the ordinary unsigned EXE
+and a separate signed file. It cannot be combined with the new mode flags.
+
+When cross-compiling in the Docker SDK, use `build --unsigned` there and
+finalize deployable artifacts on the signing host. Use the workspace-built CLI
+on both sides. A DLL producer supplies its final, linked and stripped ARM PE32
+to the same finalization step. The SDK signing fixture uses this path in
+`tests/signing/build-fixture.sh`. Finalization expects a separate output path
+with an existing parent directory.
+
+```sh
+mkdir -p release
+cargo wince cert export wince-development-ca target/wince-development-ca.pem
+cargo wince finalize target/wince/bin/hello-wince.exe release/hello-wince.exe \
+    --signed --sign-with wince-development --sign-profile legacy-ce-sha1
+cargo wince finalize path/to/linked.dll release/app.dll \
+    --signed --sign-with wince-development --sign-profile legacy-ce-sha1
+cargo wince verify release/app.dll --identity wince-development \
+    --profile legacy-ce-sha1 --trust target/wince-development-ca.pem
+```
+
+Both signing paths verify Authenticode integrity, the selected digest profile,
+the exact DER of the embedded signer, and its Code Signing usage before
+publishing. For separate verification `verify --identity` uses the public
+certificate in the keystore and needs no password. `--trust` additionally
+validates a chain using the supplied anchors. Host verification leaves device
+authorization unevaluated. Failed finalization preserves any previous file at
+the output path. Package only after the build or finalization command succeeds.
+
+Keep the keystore and password files on the signing host, outside the
+repository and out of the SDK mount. Only the password file path goes to the
+signing backend. Compiler invocations omit the signing-password environment
+settings, and signing failures report the backend exit status without its
+raw output. Release packages should enumerate their binary and public inputs
+explicitly.
+
+Pass the signed DLL to the existing CAB authoring step. Sign the completed
+CAB only if the intended installation channel requires it.
+
+```sh
+cargo wince sign out/installer.cab out/installer-signed.cab \
+    --identity wince-development --profile legacy-ce-sha1
+cargo wince verify out/installer-signed.cab --identity wince-development \
+    --profile legacy-ce-sha1 --trust target/wince-development-ca.pem
+```
+
 CAB signature covers the CAB. The loader evaluates the extracted executable
 and DLL signatures independently. Repack or modify artifacts before signing.
 `gcab` in the automated test creates a format fixture. A Windows Mobile

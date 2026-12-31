@@ -8,7 +8,7 @@ dll=${3:?ARM test DLL required}
 cli="$(cd "$(dirname "$cli")" && pwd)/$(basename "$cli")"
 exe="$(cd "$(dirname "$exe")" && pwd)/$(basename "$exe")"
 dll="$(cd "$(dirname "$dll")" && pwd)/$(basename "$dll")"
-unset WINCE_SIGNING_HOME WINCE_SIGNING_IDENTITY WINCE_SIGNING_PROFILE
+unset WINCE_SIGNING_HOME WINCE_SIGNING_IDENTITY WINCE_SIGNING_PROFILE WINCE_BUILD_SIGNING
 for tool in openssl osslsigncode gcab python3; do command -v "$tool" >/dev/null; done
 openssl version
 osslsigncode --version
@@ -67,8 +67,26 @@ for input in "$exe" "$dll" "$scratch/package.cab"; do
     expect 0 'host_trust=not_requested' verify "$signed"
     expect 1 'host_trust=not_established' verify "$signed" --trust "$scratch/unrelated.pem"
     expect 0 'host_trust=trusted' verify "$signed" --trust "$scratch/issuer.pem"
+    expect 0 'signer_identity=matched' verify "$signed" --identity imported
+    expect 1 'signer_identity=not_matched' verify "$signed" --identity legacy
     expect 1 'already has an embedded signature' sign "$signed" "$scratch/resigned" --identity signer
     expect 1 'exists' sign "$input" "$signed" --identity signer
+done
+
+for input in "$exe" "$dll"; do
+    final="$scratch/final.$(basename "$input")"
+    WINCE_BUILD_SIGNING=required WINCE_SIGNING_IDENTITY=signer \
+        expect 0 'signer_identity=matched' finalize "$input" "$final"
+    expect 0 'signer_identity=matched' verify "$final" --identity signer --trust "$scratch/issuer.pem"
+    cp "$final" "$scratch/verified-before-failure"
+    (
+        unset WINCE_SIGN_PASSWORD_FILE
+        expect 1 'Set WINCE_SIGN_PASSWORD_FILE' finalize "$input" "$final" --signed --sign-with signer
+    )
+    cases=$((cases + 1))
+    cmp "$final" "$scratch/verified-before-failure"
+    WINCE_BUILD_SIGNING=required expect 0 'Unsigned' finalize "$input" "$final" --unsigned
+    cmp "$final" "$input"
 done
 
 # Keep the artifact digest intact but corrupt the final RSA signature byte

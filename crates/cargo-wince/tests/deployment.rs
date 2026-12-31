@@ -231,3 +231,82 @@ fn persistence_shortcuts_use_the_configured_path_and_keep_each_write_separate() 
         );
     }
 }
+
+#[cfg(unix)]
+fn unsigned_pe_fixture() -> Vec<u8> {
+    let mut image = vec![0; 0x80 + 24 + 224];
+    image[..2].copy_from_slice(b"MZ");
+    image[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+    image[0x80..0x86].copy_from_slice(b"PE\0\0\xc0\x01");
+    image[0x94..0x96].copy_from_slice(&224u16.to_le_bytes());
+    image[0x98..0x9a].copy_from_slice(&0x10bu16.to_le_bytes());
+    image[0xf4..0xf8].copy_from_slice(&16u32.to_le_bytes());
+    image
+}
+
+#[cfg(unix)]
+#[test]
+fn explicit_unsigned_finalization_bypasses_signing_configuration() {
+    let root = Scratch::new("unsigned-build");
+    let image = unsigned_pe_fixture();
+    fs::write(root.0.join("linked.dll"), &image).unwrap();
+    fs::write(root.0.join("product.dll"), b"previous build").unwrap();
+    run(root
+        .cli()
+        .env("WINCE_BUILD_SIGNING", "required")
+        .env("WINCE_SIGNING_HOME", "/unavailable")
+        .env_remove("WINCE_SIGN_PASSWORD_FILE")
+        .args(["finalize", "linked.dll", "product.dll", "--unsigned"]));
+    assert_eq!(fs::read(root.0.join("product.dll")).unwrap(), image);
+    assert_eq!(fs::read(root.0.join("linked.dll")).unwrap(), image);
+}
+
+#[cfg(unix)]
+#[test]
+fn configured_signing_failure_keeps_previous_build() {
+    let root = Scratch::new("required-signing");
+    fs::write(root.0.join(".env"), "WINCE_BUILD_SIGNING=required\n").unwrap();
+    fs::write(root.0.join("linked.exe"), unsigned_pe_fixture()).unwrap();
+    fs::write(root.0.join("product.exe"), b"previous build").unwrap();
+    let result = root
+        .cli()
+        .env_remove("WINCE_BUILD_SIGNING")
+        .env("WINCE_SIGNING_HOME", root.0.join("absent"))
+        .env("WINCE_SIGNING_IDENTITY", "developer")
+        .env("WINCE_SIGNING_PROFILE", "legacy-ce-sha1")
+        .args(["finalize", "linked.exe", "product.exe"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("absent"));
+    assert_eq!(
+        fs::read(root.0.join("product.exe")).unwrap(),
+        b"previous build"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn finalization_rejects_signed_and_in_place_inputs() {
+    let root = Scratch::new("finalize-input");
+    let mut image = unsigned_pe_fixture();
+    image[0x118] = 1; // Nonzero security directory in the PE32 optional header.
+    fs::write(root.0.join("signed.dll"), image).unwrap();
+    let result = root
+        .cli()
+        .args(["finalize", "signed.dll", "out.dll", "--unsigned"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("unsigned PE input"));
+    assert!(!root.0.join("out.dll").exists());
+
+    fs::write(root.0.join("plain.dll"), unsigned_pe_fixture()).unwrap();
+    let result = root
+        .cli()
+        .args(["finalize", "plain.dll", "plain.dll", "--unsigned"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("separate output path"));
+}

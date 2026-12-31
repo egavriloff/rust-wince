@@ -8,6 +8,7 @@ const HOME: &str = "WINCE_SIGNING_HOME";
 const LEGACY_HOME: &str = "WINCE_SIGN_KEYSTORE";
 const IDENTITY: &str = "WINCE_SIGNING_IDENTITY";
 const PROFILE: &str = "WINCE_SIGNING_PROFILE";
+const BUILD_SIGNING: &str = "WINCE_BUILD_SIGNING";
 
 const DEVICE_DEPLOY_DIR: &str = "WINCE_DEVICE_DEPLOY_DIR";
 
@@ -38,6 +39,19 @@ impl Config {
             .ok_or("Set --device-dir or WINCE_DEVICE_DEPLOY_DIR")?
             .into_string()
             .map_err(|_| format!("{DEVICE_DEPLOY_DIR} must be UTF-8"))
+    }
+
+    #[cfg(unix)]
+    pub fn build_signing(&self) -> Result<bool, String> {
+        let value = self.resolve(None, &[BUILD_SIGNING]);
+        let Some(value) = value.as_deref() else {
+            return Ok(false);
+        };
+        match value.to_str() {
+            Some("required") => Ok(true),
+            Some("unsigned") => Ok(false),
+            _ => Err(format!("{BUILD_SIGNING} must be required or unsigned")),
+        }
     }
 
     #[cfg(unix)]
@@ -83,7 +97,16 @@ fn parse(contents: &str) -> Result<BTreeMap<String, String>, String> {
         let key = key.trim();
         // Keep password file selection process-only. Never source project code
         // or copy values from .env into the process environment.
-        if ![HOME, LEGACY_HOME, IDENTITY, PROFILE, DEVICE_DEPLOY_DIR].contains(&key) {
+        if ![
+            HOME,
+            LEGACY_HOME,
+            IDENTITY,
+            PROFILE,
+            BUILD_SIGNING,
+            DEVICE_DEPLOY_DIR,
+        ]
+        .contains(&key)
+        {
             continue;
         }
         let value = value.trim();

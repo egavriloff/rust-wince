@@ -4,6 +4,7 @@ mod backend;
 mod storage;
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
 use std::str::FromStr;
 
@@ -17,7 +18,7 @@ cargo wince cert inspect <certificate> [--format <pem|der>]
 cargo wince cert import <id> <certificate> [--format <pem|der>]
 cargo wince cert export <id> <output> [--format <pem|der>]
 cargo wince sign <input> <output> [--identity <id>] [--profile <profile>]
-cargo wince verify <input> [--trust <anchors.pem>] [--profile <profile>]
+cargo wince verify <input> [--trust <anchors.pem>] [--identity <id>] [--profile <profile>]
 Keystore commands accept --signing-home <directory>.
 Profiles: modern (default), legacy-ce-sha1";
 
@@ -70,6 +71,17 @@ pub fn sign(
     profile: Option<&str>,
     home: Option<&str>,
 ) -> Result<(), String> {
+    sign_output(input, output, id, profile, home, false)
+}
+
+fn sign_output(
+    input: &Path,
+    output: &Path,
+    id: Option<&str>,
+    profile: Option<&str>,
+    home: Option<&str>,
+    replace: bool,
+) -> Result<(), String> {
     let config = Config::load()?;
     let profile = config.profile(profile)?;
     let id = config.identity(id)?;
@@ -77,11 +89,69 @@ pub fn sign(
     let identity = store.identity(&id)?;
     let password = store.password("WINCE_SIGN_PASSWORD_FILE")?;
     let tools = SigningTools;
-    storage::publish(output, |staged| {
-        tools.sign(input, staged, &identity, &password, profile)
-    })?;
+    let sign = |staged: &Path| tools.sign(input, staged, &identity, &password, profile);
+    if replace {
+        storage::replace(output, sign)?;
+    } else {
+        storage::publish(output, sign)?;
+    }
     println!("Signed {}", output.display());
     Ok(())
+}
+
+/// Options shared by the Rust EXE build and post-link finalization.
+#[derive(Default)]
+pub struct BuildOptions {
+    pub signed: Option<bool>,
+    pub identity: Option<String>,
+    pub profile: Option<String>,
+    pub home: Option<String>,
+}
+
+impl BuildOptions {
+    pub fn has_identity_options(&self) -> bool {
+        self.identity.is_some() || self.profile.is_some() || self.home.is_some()
+    }
+
+    pub fn enabled(&self) -> Result<bool, String> {
+        let enabled = match self.signed {
+            Some(explicit) => explicit,
+            None => Config::load()?.build_signing()?,
+        };
+        if !enabled && self.has_identity_options() {
+            return Err(
+                "Signing options require --signed, --signed-out or WINCE_BUILD_SIGNING=required"
+                    .to_owned(),
+            );
+        }
+        Ok(enabled)
+    }
+
+    pub fn finalize(&self, input: &Path, output: &Path, signed: bool) -> Result<(), String> {
+        let input_path = input.canonicalize().map_err(|error| error.to_string())?;
+        if output.canonicalize().is_ok_and(|path| path == input_path) {
+            return Err("Build finalization requires a separate output path".to_owned());
+        }
+        authenticode::require_unsigned_pe(&input_path)?;
+        if signed {
+            sign_output(
+                &input_path,
+                output,
+                self.identity.as_deref(),
+                self.profile.as_deref(),
+                self.home.as_deref(),
+                true,
+            )?;
+            println!("signer_identity=matched");
+        } else {
+            storage::replace(output, |staged| {
+                fs::copy(&input_path, staged).map_err(|error| error.to_string())?;
+                Ok(())
+            })?;
+            println!("Unsigned {}", output.display());
+        }
+        Ok(())
+    }
 }
 
 pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<(), String> {
@@ -95,7 +165,11 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
         ("cert", "inspect") => (1, &["--format"], false),
         ("cert", "import" | "export") => (2, &["--format", "--signing-home"], false),
         ("sign", "sign") => (2, &["--identity", "--profile", "--signing-home"], false),
-        ("verify", "verify") => (1, &["--trust", "--profile"], false),
+        ("verify", "verify") => (
+            1,
+            &["--trust", "--profile", "--identity", "--signing-home"],
+            false,
+        ),
         _ => return Err(USAGE.to_owned()),
     };
     let mut positional = Vec::new();
@@ -183,9 +257,22 @@ pub fn execute(command: &str, mut args: impl Iterator<Item = String>) -> Result<
             option("--signing-home"),
         ),
         "verify" => {
-            let profile = Config::load()?.profile(option("--profile"))?;
+            let config = Config::load()?;
+            let profile = config.profile(option("--profile"))?;
+            // Keep legacy integrity-only verification unless explicitly requested.
+            let expected = option("--identity")
+                .map(|id| open_store()?.certificate(id))
+                .transpose()?;
+            if expected.is_none() && option("--signing-home").is_some() {
+                return Err("verify --signing-home requires --identity".to_owned());
+            }
             println!("device_authorization=not_evaluated");
-            tools.verify(Path::new(first), option("--trust").map(Path::new), profile)
+            tools.verify(
+                Path::new(first),
+                option("--trust").map(Path::new),
+                expected.as_deref(),
+                profile,
+            )
         }
         _ => unreachable!(),
     }

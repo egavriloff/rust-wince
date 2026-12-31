@@ -50,6 +50,44 @@ impl Format {
     }
 }
 
+/// Validate the finalizer's unsigned PE input without invoking signing tools.
+pub fn require_unsigned_pe(path: &Path) -> Result<(), String> {
+    if !matches!(Format::read(path)?, Format::Pe) {
+        return Err("Build finalization requires an ARM PE32 executable or DLL".to_owned());
+    }
+    let inspect = || -> std::io::Result<bool> {
+        let mut file = File::open(path)?;
+        let mut offset = [0; 4];
+        file.seek(SeekFrom::Start(0x3c))?;
+        file.read_exact(&mut offset)?;
+        let header = u64::from(u32::from_le_bytes(offset));
+        file.seek(SeekFrom::Start(header + 20))?;
+        let mut size = [0; 2];
+        file.read_exact(&mut size)?;
+        let size = usize::from(u16::from_le_bytes(size));
+        let mut optional = [0; 136];
+        if size < 96 {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        file.seek(SeekFrom::Start(header + 24))?;
+        let available = size.min(optional.len());
+        file.read_exact(&mut optional[..available])?;
+        let directories = u32::from_le_bytes(optional[92..96].try_into().unwrap());
+        if directories <= 4 {
+            return Ok(false);
+        }
+        if size < optional.len() {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        Ok(optional[128..136].iter().any(|&byte| byte != 0))
+    };
+    match inspect() {
+        Ok(false) => Ok(()),
+        Ok(true) => Err("Build finalization requires an unsigned PE input".to_owned()),
+        Err(error) => Err(format!("Could not read the PE optional header: {error}")),
+    }
+}
+
 type Bytes<'a> = &'a [u8];
 const BAD_DER: &str = "Invalid or unsupported Authenticode DER";
 

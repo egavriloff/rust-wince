@@ -169,11 +169,31 @@ pub fn publish(
     output: &Path,
     operation: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
+    stage_output(output, operation, |staged, output| {
+        fs::hard_link(staged, output)
+    })
+}
+
+/// Replace a build product only after its complete replacement is ready.
+pub fn replace(
+    output: &Path,
+    operation: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    stage_output(output, operation, |staged, output| {
+        fs::rename(staged, output)
+    })
+}
+
+fn stage_output(
+    output: &Path,
+    operation: impl FnOnce(&Path) -> Result<(), String>,
+    publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> Result<(), String> {
     let cwd = env::current_dir().map_err(|e| e.to_string())?;
     let output = cwd.join(output);
     let parent = output.parent().ok_or("Output must name a file")?;
     let stage = Scratch::new(parent)?;
     let staged = stage.0.join("output");
     operation(&staged)?;
-    fs::hard_link(&staged, &output).map_err(|e| format!("{}: {e}", output.display()))
+    publish(&staged, &output).map_err(|e| format!("{}: {e}", output.display()))
 }

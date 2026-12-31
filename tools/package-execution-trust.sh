@@ -70,15 +70,7 @@ for extension in exe dll cab; do
     fi
     printf '%s\n' "$result"
     printf '\n%s\n' "$(basename -- "$signed")"
-    "$cli" verify "$signed" --profile "$profile" --trust "$desktop/$ca.pem"
-
-    # Check the embedded signer against the public DER used for device observations.
-    osslsigncode extract-signature -in "$signed" -out "$stage/signature.der" >/dev/null
-    openssl smime -verify -noverify -inform DER -in "$stage/signature.der" \
-        -signer "$stage/signer.pem" -out /dev/null
-    openssl x509 -in "$stage/signer.pem" -outform DER |
-        cmp - "$desktop/$identity.der"
-    rm -- "$stage/signature.der" "$stage/signer.pem"
+    "$cli" verify "$signed" --identity "$identity" --profile "$profile" --trust "$desktop/$ca.pem"
 done
 
 # The supervisor has its own filename so a lost worker command cannot recurse.

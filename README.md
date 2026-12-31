@@ -71,10 +71,12 @@ and declare `src/main.rs` as a `staticlib`. The entry macro expects `fn main()`.
 
 ### Signing and packaging
 
-Use `cargo wince cert`, `cargo wince sign` and `cargo wince verify` for ARM PE
-executables, DLLs and Microsoft CABs. The [signing guide](docs/signing.md) covers
-external key storage, build integration, Windows Mobile trust bootstrap and
-device validation.
+Use `cargo wince build --signed` on a configured signing host to publish a
+verified EXE, or `cargo wince finalize --signed` for an already linked ARM PE
+DLL or EXE. Set `WINCE_BUILD_SIGNING=required` for automatic signing in a
+project and use `--unsigned` for a diagnostic build. The
+[signing guide](docs/signing.md) covers external key storage, CAB signing,
+Windows Mobile trust bootstrap and device validation.
 
 Use `cargo wince shortcut` to generate a Windows CE text shortcut from a
 host output path, an absolute device executable path and individual arguments.

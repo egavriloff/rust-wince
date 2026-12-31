@@ -8,7 +8,8 @@ mkdir -p "$build" "$(dirname "$output")"
 "$cross-as" -march=armv5te -o "$build/fixture.obj" tests/signing/fixture.s
 "$cross-ld" --shared --entry fixture_entry -o "$build/fixture.dll" \
     "$build/fixture.obj" tests/signing/fixture.def
-"$cross-strip" --strip-all -o "$output" "$build/fixture.dll"
+"$cross-strip" --strip-all -o "$build/stripped.dll" "$build/fixture.dll"
+cargo wince finalize "$build/stripped.dll" "$output" "$@"
 "$cross-objdump" -p "$output" > "$build/headers.txt"
 "$cross-objdump" -d "$build/fixture.dll" > "$build/instructions.txt"
 grep -q 'pei-arm-wince-little' "$build/headers.txt"

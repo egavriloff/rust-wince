@@ -85,15 +85,15 @@ for helper in val_compare_and_swap_{1,2,4} lock_test_and_set_{2,4} \
     ' "$audit/$helper.txt" || { echo "Unexpected ARM atomic paths: $helper" >&2; exit 1; }
 done
 if [[ $1 == check-ce ]]; then
-    bash tests/signing/build-fixture.sh
+    bash tests/signing/build-fixture.sh --unsigned
     for dir in examples/*; do
         package="$(basename "$dir")-wince"
         options=()
         if [[ $package == ui-gallery-wince ]]; then options+=(--hi-res); fi
-        cargo wince build -p "$package" --release "${options[@]}"
+        cargo wince build -p "$package" --release --unsigned "${options[@]}"
     done
 fi
-cargo wince build -p wince-test --release
+cargo wince build -p wince-test --release --unsigned
 # Inspect the actual linked instructions, before stripping local names.
 # Reject prologue/epilogue drift in every selected instance, including r9.
 check_callbacks() {
