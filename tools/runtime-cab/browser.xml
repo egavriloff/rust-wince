@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wap-provisioningdoc>
+  <characteristic type="Install">
+    <parm name="InstallPhase" value="install"/>
+    <parm name="OSVersionMin" value="5.2"/>
+    <parm name="ProcessorType" value="2577"/>
+    <parm name="AppName" value="WinCE Browser"/>
+    <parm name="Provider" value="Rust WinCE"/>
+    <parm name="InstallDir" value="%CE1%\WinCEBrowser" translation="install"/>
+    <parm name="NumDirs" value="2"/>
+    <parm name="NumFiles" value="3"/>
+    <parm name="NumRegKeys" value="0"/>
+    <parm name="NumRegVals" value="0"/>
+    <parm name="NumShortcuts" value="1"/>
+  </characteristic>
+  <characteristic type="FileOperation">
+    <characteristic type="%InstallDir%" translation="install">
+      <characteristic type="MakeDir"/>
+      <characteristic type="wince-browser.exe" translation="install">
+        <characteristic type="Extract">
+          <parm name="Source" value="browser.001"/>
+          <parm name="WarnIfSkip"/>
+        </characteristic>
+      </characteristic>
+      <characteristic type="home.html" translation="install">
+        <characteristic type="Extract">
+          <parm name="Source" value="browser.002"/>
+        </characteristic>
+      </characteristic>
+      <characteristic type="licenses.txt" translation="install">
+        <characteristic type="Extract">
+          <parm name="Source" value="browser.003"/>
+        </characteristic>
+      </characteristic>
+    </characteristic>
+    <characteristic type="%CE11%" translation="install">
+      <characteristic type="WinCE Browser.lnk" translation="install">
+        <characteristic type="Shortcut">
+          <parm name="Source" value="%InstallDir%\wince-browser.exe" translation="install"/>
+        </characteristic>
+      </characteristic>
+    </characteristic>
+  </characteristic>
+</wap-provisioningdoc>

@@ -21,6 +21,7 @@ help:
 	@echo "  make wince-test       - Build native compatibility runner"
 	@echo "  make check-ce         - Build runner and all examples, inspect PEs"
 	@echo "  make test-signing   - Build CE fixtures and run host signing checks"
+	@echo "  make runtime-cabs CAB_INPUTS=... - Sign and verify Runtime and Browser CABs"
 	@echo "  make test-host        - Run formatting, Rust and report checks"
 	@echo "  make report REPORT=... [BASELINE=...] - Analyze exported JSONL"
 	@echo "  make build            - Build SDK image"
@@ -112,3 +113,8 @@ test-signing: check-ce
 
 report:
 	python3 -B tests/report.py "$(REPORT)" $(if $(BASELINE),--baseline "$(BASELINE)")
+
+# Stage fresh isolated builds with a prepared CA bundle before signing.
+.PHONY: runtime-cabs
+runtime-cabs:
+	bash tools/package-runtime-cabs.sh "$(CAB_INPUTS)" target

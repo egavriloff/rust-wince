@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wap-provisioningdoc>
+  <characteristic type="Install">
+    <parm name="InstallPhase" value="install"/>
+    <parm name="OSVersionMin" value="5.2"/>
+    <parm name="ProcessorType" value="2577"/>
+    <parm name="AppName" value="WinCE Runtime"/>
+    <parm name="Provider" value="Rust WinCE"/>
+    <parm name="InstallDir" value="\Program Files\WinCERuntime" translation="install"/>
+    <parm name="NumDirs" value="2"/>
+    <parm name="NumFiles" value="3"/>
+    <parm name="NumRegKeys" value="1"/>
+    <parm name="NumRegVals" value="2"/>
+    <parm name="NumShortcuts" value="0"/>
+  </characteristic>
+  <characteristic type="FileOperation">
+    <characteristic type="\Windows" translation="install">
+      <characteristic type="wince-tls.dll" translation="install">
+        <characteristic type="Extract">
+          <parm name="Source" value="runtime.001"/>
+          <parm name="WarnIfSkip"/>
+        </characteristic>
+      </characteristic>
+    </characteristic>
+    <characteristic type="\Program Files\WinCERuntime" translation="install">
+      <characteristic type="MakeDir"/>
+      <characteristic type="ca-bundle.pem" translation="install">
+        <characteristic type="Extract">
+          <parm name="Source" value="runtime.002"/>
+          <parm name="WarnIfSkip"/>
+        </characteristic>
+      </characteristic>
+      <characteristic type="Mbed-TLS-LICENSE.txt" translation="install">
+        <characteristic type="Extract">
+          <parm name="Source" value="runtime.003"/>
+        </characteristic>
+      </characteristic>
+    </characteristic>
+  </characteristic>
+  <characteristic type="Registry">
+    <characteristic type="HKLM\Software\Rust WinCE\WinCERuntime">
+      <parm name="Version" value="@VERSION@" datatype="string"/>
+      <parm name="TlsAbi" value="1" datatype="integer"/>
+    </characteristic>
+  </characteristic>
+</wap-provisioningdoc>
