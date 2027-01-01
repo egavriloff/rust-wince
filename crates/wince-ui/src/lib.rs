@@ -1,10 +1,25 @@
 //! Small event-driven Windows CE UI. See docs/ui-gallery.md for platform limits.
 #![no_std]
 extern crate alloc;
-use alloc::{string::String, vec::Vec};
+use alloc::{rc::Rc, string::String, vec::Vec};
 mod layout;
 mod native;
-pub use native::run;
+pub use layout::Rect;
+pub use native::{Painter, run, run_with_hooks};
+
+/// Optional UI-thread polling for background work. The interval is sampled
+/// between events. Return None to wait indefinitely for input.
+pub struct Hooks<S> {
+    pub interval_ms: fn(&S) -> Option<u32>,
+    pub poll: fn(&mut S) -> Option<Action>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasEvent {
+    Tap { x: i32, y: i32 },
+    Scroll(i32),
+}
+type Draw = Rc<dyn Fn(&mut Painter<'_>) -> Result<()>>;
 
 /// Opaque red, green and blue components.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,12 +136,15 @@ enum Kind {
     Button,
     Check(bool),
     Edit,
+    Password,
+    Canvas,
 }
 enum Handler<M> {
     None,
     Press(M),
     Toggle(fn(bool) -> M),
     Change(fn(String) -> M),
+    Canvas(fn(CanvasEvent) -> M),
 }
 /// Owned view description. Use stable keys when siblings may be reordered.
 pub struct Element<M> {
@@ -141,6 +159,7 @@ pub struct Element<M> {
     enabled: bool,
     centered: bool,
     size: (i32, i32),
+    draw: Option<Draw>,
 }
 impl<M> Element<M> {
     fn new(kind: Kind, text: &str, handler: Handler<M>) -> Self {
@@ -156,6 +175,7 @@ impl<M> Element<M> {
             enabled: true,
             centered: false,
             size: (0, 0),
+            draw: None,
         }
     }
     /// Center label text horizontally in the allocated width.
@@ -198,6 +218,22 @@ pub fn checkbox<M>(s: &str, value: bool, change: fn(bool) -> M) -> Element<M> {
 pub fn text_input<M>(s: &str, change: fn(String) -> M) -> Element<M> {
     Element::new(Kind::Edit, s, Handler::Change(change)).width(Length::Fill)
 }
+/// Masked native single-line input, with the same limits as text_input.
+pub fn password_input<M>(s: &str, change: fn(String) -> M) -> Element<M> {
+    Element::new(Kind::Password, s, Handler::Change(change)).width(Length::Fill)
+}
+
+/// A single custom viewport as the last child of the root column. The
+/// toolkit supplies the remaining client area and clips all drawing there.
+pub fn canvas<M>(
+    paint: impl Fn(&mut Painter<'_>) -> Result<()> + 'static,
+    event: fn(CanvasEvent) -> M,
+) -> Element<M> {
+    let mut node = Element::new(Kind::Canvas, "", Handler::Canvas(event)).width(Length::Fill);
+    node.draw = Some(Rc::new(paint));
+    node
+}
+
 fn group<M>(kind: Kind, children: impl IntoIterator<Item = Element<M>>) -> Element<M> {
     let mut node = Element::new(kind, "", Handler::None);
     node.children = children.into_iter().collect();

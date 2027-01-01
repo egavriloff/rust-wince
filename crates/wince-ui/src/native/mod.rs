@@ -9,6 +9,7 @@ use wince_sys::{coredll::GetLastError, gdi::*, types::*, window::*};
 mod edit;
 mod gdi;
 mod pump;
+pub use gdi::Painter;
 use gdi::{Palette, Scene};
 
 fn fail(op: &'static str) -> UiError {
@@ -184,6 +185,26 @@ pub fn run<S, M: Clone + 'static>(
     update: fn(&mut S, M) -> Action,
     view: fn(&S) -> Element<M>,
 ) -> Result<()> {
+    run_with_hooks(
+        settings,
+        model,
+        update,
+        view,
+        Hooks {
+            interval_ms: |_| None,
+            poll: |_| None,
+        },
+    )
+}
+
+/// Run one root with cooperative UI-thread polling between native messages.
+pub fn run_with_hooks<S, M: Clone + 'static>(
+    settings: Settings,
+    model: S,
+    update: fn(&mut S, M) -> Action,
+    view: fn(&S) -> Element<M>,
+    hooks: Hooks<S>,
+) -> Result<()> {
     let name = wide("RustWinceUiRoot")?;
     let title = wide(settings.title)?;
     let b = Rc::new(Bridge::new(settings.theme)?);
@@ -240,7 +261,7 @@ pub fn run<S, M: Clone + 'static>(
                 return Err(last("create window"));
             }
             b.route.attach(hwnd);
-            pump::start(&b, module, model, update, view)
+            pump::start(&b, module, model, update, view, hooks)
         })();
         if let Some(hwnd) = b.route.begin_close() {
             if GetCapture() == hwnd && ReleaseCapture() == 0 {

@@ -1,0 +1,18 @@
+[package]
+name = "adler2"
+version = "2.0.1"
+edition = "2021"
+license = "0BSD OR MIT OR Apache-2.0"
+publish = false
+
+[features]
+std = []
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(fuzzing)', 'cfg(feature, values("rustc-dep-of-std"))']
+
+[lib]
+test = false
+bench = false
+doctest = false

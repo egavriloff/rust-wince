@@ -1,0 +1,14 @@
+[package]
+name = "wince-tls-test"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+bench = false
+
+[dependencies]
+wince = { path = "../../crates/wince" }
+wince-sys = { path = "../../crates/wince-sys" }
+wince-tls-client = { path = "../../crates/wince-tls-client" }

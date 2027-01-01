@@ -71,12 +71,22 @@ and declare `src/main.rs` as a `staticlib`. The entry macro expects `fn main()`.
 
 ### Signing and packaging
 
+The [WinCE Runtime guide](docs/runtime.md) covers the shared TLS DLL and CA
+bundle, the paired Runtime and Browser CABs, and device validation.
+
+The [native browser guide](docs/browser.md) covers the WinCE Browser,
+its HTTPS runtime, the CERF fixtures and signed packaging.
+
 Use `cargo wince build --signed` on a configured signing host to publish a
 verified EXE, or `cargo wince finalize --signed` for an already linked ARM PE
 DLL or EXE. Set `WINCE_BUILD_SIGNING=required` for automatic signing in a
 project and use `--unsigned` for a diagnostic build. The
 [signing guide](docs/signing.md) covers external key storage, CAB signing,
 Windows Mobile trust bootstrap and device validation.
+
+The [Rust DLL smoke test](docs/dll-smoke.md) builds a DLL with
+`cargo wince build --dll <exports.def>` and packages a signed DLL and
+its dynamic-loading EXE for the HP iPAQ 214.
 
 Use `cargo wince shortcut` to generate a Windows CE text shortcut from a
 host output path, an absolute device executable path and individual arguments.
@@ -427,3 +437,7 @@ and [native verification record](docs/compatibility.md#stage-35-verified-native-
 - [Technical audit, API inventory, and development sequence](docs/audit.md)
 - [Emulator setup](docs/emulator.md)
 - [Windows Mobile ROM images](docs/rom-images.md)
+
+## Native TLS
+
+See [the TLS prototype and device workflow](docs/tls.md).

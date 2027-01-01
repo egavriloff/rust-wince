@@ -1,0 +1,11 @@
+[package]
+name = "wince-http"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wince = { path = "../wince" }
+wince-sys = { path = "../wince-sys" }
+wince-tls-client = { path = "../wince-tls-client" }
+wince-web = { path = "../wince-web" }

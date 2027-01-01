@@ -168,7 +168,7 @@ impl Scene {
     }
 }
 impl Bridge {
-    pub fn layout<M>(&self, view: Element<M>, width: i32) -> Result<Frame<M>> {
+    pub fn layout<M>(&self, view: Element<M>, viewport: Rect) -> Result<Frame<M>> {
         let hwnd = self.live()?;
         // Scope the borrowed window DC to measurement. No application callback
         // runs while it is selected. Restore the previous font on all exits.
@@ -181,7 +181,7 @@ impl Bridge {
             let result = if old.is_null() {
                 Err(fail("font selection"))
             } else {
-                let result = Frame::build(view, width, self.theme, |text| {
+                let result = Frame::build(view, viewport.w, viewport.h, self.theme, |text| {
                     let sample = [77u16];
                     let units = if text.is_empty() { &sample[..] } else { text };
                     let mut size = SIZE::default();
@@ -272,7 +272,20 @@ impl Bridge {
                         ..n.rect
                     };
                     let hit = r.intersect(clip);
-                    if n.kind == Kind::Edit || hit.w == 0 || hit.h == 0 {
+                    if matches!(n.kind, Kind::Edit | Kind::Password) || hit.w == 0 || hit.h == 0 {
+                        continue;
+                    }
+                    if let Some(draw) = &n.draw {
+                        let mut painter = Painter::new(dc, r, hit, p);
+                        painter.with_clip(
+                            Rect {
+                                x: 0,
+                                y: 0,
+                                w: r.w,
+                                h: r.h,
+                            },
+                            |painter| draw(painter),
+                        )?;
                         continue;
                     }
                     let (focused, pressed) = s.state(n);
@@ -355,6 +368,7 @@ mod tests {
                 text: Vec::new(),
                 enabled: true,
                 centered: true,
+                draw: None,
             };
             Scene {
                 nodes: Rc::new(alloc::vec![node]),
@@ -391,5 +405,267 @@ mod tests {
                 h: 30
             })
         );
+    }
+}
+
+/// Drawing context borrowed only for the current canvas paint. All geometry
+/// is relative to the canvas. GDI handles stay inside the toolkit.
+pub struct Painter<'a> {
+    dc: HDC,
+    bounds: Rect,
+    clip: Rect,
+    palette: &'a Palette,
+    fonts: Vec<((Font, bool, bool), HGDIOBJ)>,
+    brushes: Vec<(Color, HBRUSH)>,
+}
+
+impl<'a> Painter<'a> {
+    fn new(dc: HDC, bounds: Rect, clip: Rect, palette: &'a Palette) -> Self {
+        Self {
+            dc,
+            bounds,
+            palette,
+            clip: Rect {
+                x: clip.x - bounds.x,
+                y: clip.y - bounds.y,
+                ..clip
+            },
+            fonts: Vec::new(),
+            brushes: Vec::new(),
+        }
+    }
+
+    pub fn size(&self) -> (i32, i32) {
+        (self.bounds.w, self.bounds.h)
+    }
+    pub fn damage(&self) -> Rect {
+        self.clip
+    }
+
+    fn absolute(&self, r: Rect) -> Rect {
+        Rect {
+            x: self.bounds.x + r.x.clamp(-500_000, 500_000),
+            y: self.bounds.y + r.y.clamp(-500_000, 500_000),
+            w: r.w.clamp(0, 500_000),
+            h: r.h.clamp(0, 500_000),
+        }
+    }
+
+    /// Intersect a temporary clip and restore the paint DC after the closure.
+    pub fn with_clip(&mut self, r: Rect, draw: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let old = self.clip;
+        let hit = old.intersect(Rect {
+            x: r.x.clamp(-500_000, 500_000),
+            y: r.y.clamp(-500_000, 500_000),
+            w: r.w.clamp(0, 500_000),
+            h: r.h.clamp(0, 500_000),
+        });
+        if hit.w == 0 || hit.h == 0 {
+            return Ok(());
+        }
+        let r = self.absolute(hit);
+        // SAFETY: this is the live BeginPaint DC. Each successful save is paired
+        // with a restore before a caller can reuse the borrowed context.
+        let saved = unsafe { SaveDC(self.dc) };
+        if saved == 0 {
+            return Err(fail("canvas SaveDC"));
+        }
+        self.clip = hit;
+        let result = check(
+            unsafe { IntersectClipRect(self.dc, r.x, r.y, r.x + r.w, r.y + r.h) },
+            "canvas clip",
+        )
+        .and_then(|_| draw(self));
+        self.clip = old;
+        result.and(check(
+            unsafe { RestoreDC(self.dc, saved) },
+            "canvas RestoreDC",
+        ))
+    }
+
+    pub fn fill(&mut self, r: Rect, color: Color) -> Result<()> {
+        let r = self.absolute(r);
+        if r.w == 0 || r.h == 0 {
+            return Ok(());
+        }
+        let brush = if let Some((_, brush)) = self.brushes.iter().find(|(c, _)| *c == color) {
+            *brush
+        } else {
+            // SAFETY: created brush is uniquely owned here and never selected.
+            unsafe {
+                if self.brushes.len() == 32 {
+                    check(
+                        DeleteObject(self.brushes.remove(0).1),
+                        "delete canvas brush",
+                    )?;
+                }
+                let brush = CreateSolidBrush(color.raw());
+                if brush.is_null() {
+                    return Err(fail("canvas brush"));
+                }
+                self.brushes.push((color, brush));
+                brush
+            }
+        };
+        // SAFETY: initialized RECT and live brush are borrowed by the paint DC.
+        check(
+            unsafe { FillRect(self.dc, &r.raw(), brush) },
+            "canvas FillRect",
+        )
+    }
+
+    pub fn text(
+        &mut self,
+        r: Rect,
+        text: &str,
+        color: Color,
+        font: Font,
+        bold: bool,
+        underline: bool,
+    ) -> Result<()> {
+        if text.is_empty() || r.w <= 0 || r.h <= 0 {
+            return Ok(());
+        }
+        if text.len() > 4096 {
+            return Err(UiError::InvalidText);
+        }
+        let mut r = self.absolute(r).raw();
+        let text: Vec<u16> = text.encode_utf16().collect();
+        let font = self.font(font, bold, underline)?;
+        // SAFETY: the previous selection remains live and is restored before
+        // another canvas operation. DrawTextW reads the explicit UTF-16 length.
+        unsafe {
+            let previous = SelectObject(self.dc, font);
+            if previous.is_null() {
+                return Err(fail("canvas select font"));
+            }
+            let result = if SetTextColor(self.dc, color.raw()) == u32::MAX {
+                Err(fail("canvas SetTextColor"))
+            } else {
+                check(
+                    DrawTextW(
+                        self.dc,
+                        text.as_ptr(),
+                        text.len() as i32,
+                        &mut r,
+                        DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
+                    ),
+                    "canvas DrawText",
+                )
+            };
+            result.and(if SelectObject(self.dc, previous).is_null() {
+                Err(fail("canvas restore font"))
+            } else {
+                Ok(())
+            })
+        }
+    }
+
+    fn font(&mut self, font: Font, bold: bool, underline: bool) -> Result<HGDIOBJ> {
+        let key = (font, bold, underline);
+        if let Some((_, f)) = self.fonts.iter().find(|(k, _)| *k == key) {
+            return Ok(*f);
+        }
+        let Font::Face { name, height } = font else {
+            return Ok(self.palette.font);
+        };
+        let mut desc = LOGFONTW {
+            lfHeight: -i32::from(height.max(1)),
+            lfWeight: if bold { 700 } else { 400 },
+            lfUnderline: u8::from(underline),
+            lfCharSet: DEFAULT_CHARSET,
+            ..Default::default()
+        };
+        for (i, u) in name.encode_utf16().enumerate() {
+            if i >= 31 || u == 0 {
+                return Err(UiError::InvalidText);
+            }
+            desc.lfFaceName[i] = u;
+        }
+        // SAFETY: all cached fonts are owned and are unselected between calls.
+        unsafe {
+            if self.fonts.len() == 32 {
+                check(DeleteObject(self.fonts.remove(0).1), "delete canvas font")?;
+            }
+            let font = CreateFontIndirectW(&desc);
+            if font.is_null() {
+                return Ok(self.palette.font);
+            }
+            self.fonts.push((key, font));
+            Ok(font)
+        }
+    }
+
+    /// Paint and scale an initialized top-down BGRX bitmap. The bitmap stays
+    /// borrowed only for the call. A 32-bit row needs no alignment padding.
+    pub fn bitmap(&mut self, r: Rect, width: usize, height: usize, pixels: &[u8]) -> Result<()> {
+        if width == 0
+            || height == 0
+            || width > 2048
+            || height > 2048
+            || width * height * 4 != pixels.len()
+        {
+            return Err(UiError::InvalidView);
+        }
+        let r = self.absolute(r);
+        if r.w == 0 || r.h == 0 {
+            return Ok(());
+        }
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: core::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width as i32,
+                biHeight: -(height as i32),
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: 0,
+                biSizeImage: pixels.len() as u32,
+                biXPelsPerMeter: 0,
+                biYPelsPerMeter: 0,
+                biClrUsed: 0,
+                biClrImportant: 0,
+            },
+            bmiColors: [[0; 4]; 1],
+        };
+        // SAFETY: 32-bit BI_RGB reads no color table, and the validated slice
+        // contains every source row for the full synchronous blit.
+        let n = unsafe {
+            StretchDIBits(
+                self.dc,
+                r.x,
+                r.y,
+                r.w,
+                r.h,
+                0,
+                0,
+                width as i32,
+                height as i32,
+                pixels.as_ptr().cast(),
+                &info,
+                DIB_RGB_COLORS,
+                SRCCOPY,
+            )
+        };
+        if n == -1 || n == 0 {
+            Err(fail("canvas StretchDIBits"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Drop for Painter<'_> {
+    fn drop(&mut self) {
+        // SAFETY: resources are never selected past a paint operation. Scoped
+        // clip restoration also runs before the painter normally drops.
+        for (_, object) in self.fonts.drain(..).chain(
+            self.brushes
+                .drain(..)
+                .map(|(_, b)| ((Font::DefaultGui, false, false), b)),
+        ) {
+            unsafe {
+                DeleteObject(object);
+            }
+        }
     }
 }

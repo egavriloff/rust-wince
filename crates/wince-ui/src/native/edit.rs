@@ -9,7 +9,13 @@ pub(super) struct Edit {
     pub rect: Option<Rect>,
 }
 impl Edit {
-    pub fn create(b: &Bridge, module: HINSTANCE, id: Id, number: usize) -> Result<Self> {
+    pub fn create(
+        b: &Bridge,
+        module: HINSTANCE,
+        id: Id,
+        number: usize,
+        password: bool,
+    ) -> Result<Self> {
         let class = wide("EDIT")?;
         // The parent owns this child even on partial setup. IDs fit the
         // low command word and are never recycled within a run.
@@ -18,7 +24,11 @@ impl Edit {
                 0,
                 class.as_ptr(),
                 null(),
-                WS_CHILD | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
+                WS_CHILD
+                    | WS_TABSTOP
+                    | WS_BORDER
+                    | ES_AUTOHSCROLL
+                    | if password { ES_PASSWORD } else { 0 },
                 0,
                 0,
                 1,

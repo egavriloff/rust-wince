@@ -1,0 +1,12 @@
+[package]
+name = "rust-smoke-wince"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+bench = false
+
+[target.'cfg(target_arch = "arm")'.dependencies]
+wince-runtime = { path = "../../crates/wince-runtime" }

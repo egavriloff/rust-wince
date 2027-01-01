@@ -4,6 +4,7 @@ members = [
     "crates/cargo-wince",
     "crates/wince",
     "crates/wince-ui",
+    "crates/wince-web",
     "crates/wince-macros",
     "crates/wince-sys",
     "crates/wince-runtime",

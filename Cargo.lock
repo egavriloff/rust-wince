@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+
+[[package]]
 name = "atomic-wince"
 version = "0.1.0"
 dependencies = [
@@ -26,6 +30,14 @@ name = "dialog-wince"
 version = "0.1.0"
 dependencies = [
  "wince",
+]
+
+[[package]]
+name = "dll-smoke-wince"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-sys",
 ]
 
 [[package]]
@@ -64,6 +76,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "miniz_oxide"
+version = "0.8.9"
+dependencies = [
+ "adler2",
+]
+
+[[package]]
 name = "path-wince"
 version = "0.1.0"
 dependencies = [
@@ -75,6 +94,13 @@ name = "process-wince"
 version = "0.1.0"
 dependencies = [
  "wince",
+]
+
+[[package]]
+name = "rust-smoke-wince"
+version = "0.1.0"
+dependencies = [
+ "wince-runtime",
 ]
 
 [[package]]
@@ -125,6 +151,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wince-browser"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-http",
+ "wince-sys",
+ "wince-ui",
+ "wince-web",
+]
+
+[[package]]
+name = "wince-http"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-sys",
+ "wince-tls-client",
+ "wince-web",
+]
+
+[[package]]
 name = "wince-macros"
 version = "0.1.0"
 
@@ -149,10 +196,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "wince-tls"
+version = "0.1.0"
+dependencies = [
+ "wince-runtime",
+]
+
+[[package]]
+name = "wince-tls-client"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-sys",
+]
+
+[[package]]
+name = "wince-tls-test"
+version = "0.1.0"
+dependencies = [
+ "wince",
+ "wince-sys",
+ "wince-tls-client",
+]
+
+[[package]]
 name = "wince-ui"
 version = "0.1.0"
 dependencies = [
  "wince",
  "wince-runtime",
  "wince-sys",
+]
+
+[[package]]
+name = "wince-web"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.6"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.19"
+dependencies = [
+ "zune-core",
 ]

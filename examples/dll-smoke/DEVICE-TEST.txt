@@ -1,0 +1,23 @@
+Rust DLL smoke test on HP iPAQ 214, Windows Mobile 6 Classic (CE 5.2)
+
+1. On the host, run shasum -a 256 -c SHA256SUMS from the bundle directory.
+2. Copy the entire directory to a writable application folder such as
+   \Storage Card\RustDllSmoke. Keep the two binary filenames unchanged.
+3. Launch dll-smoke-wince.exe from File Explorer. The device should already
+   have the established developer trust configuration.
+4. Save dll-smoke-report.txt from the EXE directory. Each launch replaces
+   this file. Record the device ROM version and the two binary SHA-256 digests.
+
+Expected report
+  Absolute paths for the EXE and its sibling rust-smoke-wince.dll.
+  OK LoadLibraryW and OK GetProcAddressW for RustSmokeVersion, RustSmokeAdd
+  and RustSmokeTransform. The lookup addresses vary by run.
+  ABI version 1. Addition results 42 and 1 (wrapping u32).
+  Bytes aa 00 7f 80 ff bb become aa 01 7d 84 f7 bb with both guards intact.
+  Length greater than capacity returns -2 and preserves the buffer.
+  NULL with length 1 returns -1. NULL with length 0 returns 0.
+  OK FreeLibrary, then RESULT PASS and a PASS dialog.
+
+On failure, copy the report even if it is partial. A loader or symbol failure
+records GetLastError as a decimal Windows CE error code. If there is no report,
+record any OS or application message and check the folder is writable.

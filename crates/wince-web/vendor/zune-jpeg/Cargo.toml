@@ -1,0 +1,27 @@
+[package]
+name = "zune-jpeg"
+version = "0.5.19"
+edition = "2021"
+rust-version = "1.77.1"
+license = "MIT OR Apache-2.0 OR Zlib"
+publish = false
+
+[features]
+std = ["zune-core/std"]
+arith = []
+scaled = []
+neon = []
+portable_simd = []
+x86 = []
+
+[dependencies]
+zune-core = { path = "../zune-core" }
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(fuzzing)', 'cfg(feature, values("log"))']
+
+[lib]
+test = false
+bench = false
+doctest = false

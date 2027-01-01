@@ -76,6 +76,7 @@ pub const WS_VSCROLL: DWORD = 0x00200000;
 
 pub const BS_PUSHBUTTON: DWORD = 0;
 
+pub const ES_PASSWORD: DWORD = 0x20;
 pub const ES_MULTILINE: DWORD = 4;
 pub const ES_AUTOVSCROLL: DWORD = 64;
 pub const ES_READONLY: DWORD = 0x800;

@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>VGA Web Test</title>
+<link rel="stylesheet" href="/screen.css">
+<style>.badge { color:#103e3e } .hidden {display:none}</style>
+</head>
+<body>
+<h1>Secure VGA page</h1>
+<p class="badge">HTML, external CSS, PNG and JPEG</p>
+<p><img src="/bands.png" width="116" alt="PNG"><img src="/bands.jpg" width="116" alt="JPEG"></p>
+<p><a href="/next">Open the next page</a> · <a href="#form">Jump to form</a></p>
+<p class="hidden">HIDDEN TEST STRING</p>
+<section>
+<h2>Rendered structure</h2>
+<ul><li>UTF-8: café &amp; tea<li>A list with optional end tags</ul>
+<table><tr><th>Protocol<th>Profile<tr><td>HTTPS<td>VGA</table>
+</section>
+<section id="form">
+<h2>Try a form</h2>
+<form action="/form" method="post">
+<p><input name="name" value="VGA"> <input name="check" type="checkbox" checked></p>
+<p><select name="choice"><option>One<option selected>Two</select> <button type="submit" name="go" value="yes">Submit</button></p>
+</form>
+</section>
+<p><a href="/chunked">Chunked</a> · <a href="/deflate">Deflate</a> · <a href="/oversize">Oversized response</a></p>
+</body>
+</html>

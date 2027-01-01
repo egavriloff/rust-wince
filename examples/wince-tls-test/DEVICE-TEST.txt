@@ -1,0 +1,55 @@
+Windows Mobile 6 TLS diagnostics
+
+Keep wince-tls.dll and wince-tls-test.exe together in a writable application
+directory. Use signed binaries from the same package and verify SHA256SUMS on
+the host before transfer. Use the existing developer trust on the device.
+Set the correct device date and UTC offset before running certificate checks.
+
+Profiles
+  CERF: Device Emulator 2008 VGA, PXA270, Windows Mobile 6 Professional.
+        Copy the package onto a virtual storage card and open it in File Explorer.
+  HP iPAQ 214: PXA310, Windows Mobile 6 Classic / CE 5.2.
+        Copy to a writable test directory using the existing transfer workflow.
+
+Offline
+  Open wince-tls-test.exe in File Explorer. Default mode is --offline all.
+  The offline run includes loading, ABI validation, CryptoAPI access, two KATs,
+  one positive and three negative certificate checks, shutdown, and unloading.
+  Capture wince-tls-report.txt before running again. The next run replaces it.
+
+  Command line or CE shortcut arguments can select a prerequisite chain:
+    --installed       Check the system Runtime and run the offline self-test
+    --hold-installed  Keep the system Runtime loaded until the dialog closes
+
+    --offline load
+    --offline exports
+    --offline abi
+    --offline init
+    --offline entropy
+    --offline kat
+    --offline certificates
+
+Network
+  Supply an explicit TLS CA bundle (PEM or one DER certificate) for the server.
+  CA files for TLS are separate from Authenticode signing certificates.
+  Arguments:
+    --network <hostname> <port> <path> <CA file> [both|12|13] [connect host]
+
+  Examples for a controlled LAN server with DNS SAN tls.example.test:
+    --network tls.example.test 4433 / ca.pem 12 192.0.2.10
+    --network tls.example.test 4433 / ca.pem 13 192.0.2.10
+  Replace 192.0.2.10 with the server's actual IPv4 address. The optional
+  connect host controls the TCP destination. Hostname and SNI still use the
+  first hostname. Omit the override to exercise the ROM's DNS resolver.
+  For a lab server and CA generation, see docs/tls.md in the SDK checkout.
+
+  Expect a negotiated version and cipher, verification flags 0, HTTP status
+  and byte count, handshake time, memory snapshots and successful FreeLibrary.
+  The HTTP/1.0 probe requires a complete response and the TLS peer close alert.
+  A TCP FIN by itself is reported as TLS truncation.
+
+Reporting
+  Return the full wince-tls-report.txt, profile and ROM version, exact command
+  and SHA-256 digests of the signed EXE and DLL. Keep each run separately.
+  RNG success in the report means the named CSP returned bytes. Entropy
+  quality and mapping to the exact ROM's provider require platform evidence.

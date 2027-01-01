@@ -1,0 +1,10 @@
+[package]
+name = "wince-web"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+miniz_oxide = { path = "vendor/miniz_oxide", features = ["with-alloc"] }
+zune-core = { path = "vendor/zune-core" }
+zune-jpeg = { path = "vendor/zune-jpeg" }

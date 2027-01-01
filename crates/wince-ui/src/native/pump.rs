@@ -1,6 +1,6 @@
 use super::*;
 use edit::{Edit, Sip};
-use wince_sys::thread::{INFINITE, WAIT_FAILED, WAIT_OBJECT_0};
+use wince_sys::thread::{INFINITE, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT};
 
 struct Pump<'a, S, M> {
     b: &'a Bridge,
@@ -9,6 +9,8 @@ struct Pump<'a, S, M> {
     update: fn(&mut S, M) -> Action,
     view: fn(&S) -> Element<M>,
     frame: Frame<M>,
+    hooks: Hooks<S>,
+    canvas_down: Option<(Id, i32, i32)>,
     input: Input,
     edit: Option<Edit>,
     number: u16,
@@ -25,10 +27,11 @@ pub(super) fn start<S, M: Clone>(
     model: S,
     update: fn(&mut S, M) -> Action,
     view: fn(&S) -> Element<M>,
+    hooks: Hooks<S>,
 ) -> Result<()> {
     let mut sip = Sip::new()?;
     let viewport = sip.viewport(b)?;
-    let frame = b.layout(view(&model), viewport.w)?;
+    let frame = b.layout(view(&model), viewport)?;
     let mut pump = Pump {
         b,
         module,
@@ -36,6 +39,8 @@ pub(super) fn start<S, M: Clone>(
         update,
         view,
         frame,
+        hooks,
+        canvas_down: None,
         input: Input::default(),
         edit: None,
         number: 100,
@@ -135,11 +140,19 @@ impl<S, M: Clone> Pump<'_, S, M> {
                 match MsgWaitForMultipleObjectsEx(
                     0,
                     null(),
-                    INFINITE,
+                    (self.hooks.interval_ms)(&self.model).unwrap_or(INFINITE),
                     QS_ALLINPUT,
                     MWMO_INPUTAVAILABLE,
                 ) {
                     WAIT_OBJECT_0 => {}
+                    WAIT_TIMEOUT => {
+                        if let Some(action) = (self.hooks.poll)(&mut self.model) {
+                            if matches!(action, Action::Close) {
+                                return Ok(());
+                            }
+                            self.refresh(action)?;
+                        }
+                    }
                     WAIT_FAILED => return Err(last("queue wait")),
                     _ => return Err(fail("queue wait")),
                 }
@@ -147,7 +160,11 @@ impl<S, M: Clone> Pump<'_, S, M> {
         }
     }
     fn reconcile(&mut self) -> Result<()> {
-        let target = self.frame.nodes.iter().find(|n| n.kind == Kind::Edit);
+        let target = self
+            .frame
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, Kind::Edit | Kind::Password));
         if self
             .edit
             .as_ref()
@@ -170,6 +187,7 @@ impl<S, M: Clone> Pump<'_, S, M> {
                     self.module,
                     n.id,
                     self.number as usize,
+                    n.kind == Kind::Password,
                 )?);
             }
             if let Some(e) = &mut self.edit {
@@ -261,6 +279,7 @@ impl<S, M: Clone> Pump<'_, S, M> {
             self.b.live()?;
             if GetFocus() != hwnd {
                 self.input.cancel();
+                self.canvas_down = None;
                 self.input.focus = None;
                 self.publish()?
             }
@@ -269,6 +288,7 @@ impl<S, M: Clone> Pump<'_, S, M> {
     }
     fn cancel(&mut self) -> Result<()> {
         self.input.cancel();
+        self.canvas_down = None;
         // Clear armed state before releasing capture. Release may reenter.
         unsafe {
             if GetCapture() == self.b.live()? && ReleaseCapture() == 0 {
@@ -280,7 +300,7 @@ impl<S, M: Clone> Pump<'_, S, M> {
     fn refresh(&mut self, action: Action) -> Result<()> {
         self.cancel()?;
         self.viewport = self.sip.viewport(self.b)?;
-        let frame = self.b.layout((self.view)(&self.model), self.viewport.w)?;
+        let frame = self.b.layout((self.view)(&self.model), self.viewport)?;
         let retained = self.input.focus.filter(|id| {
             let Some(i) = self.frame.index(*id) else {
                 return false;
@@ -392,7 +412,14 @@ impl<S, M: Clone> Pump<'_, S, M> {
                         unsafe {
                             SetCapture(self.b.live()?);
                             if GetCapture() == self.b.live()? {
-                                self.input.press(id, None)
+                                self.input.press(id, None);
+                                if self
+                                    .frame
+                                    .index(id)
+                                    .is_some_and(|i| self.frame.nodes[i].kind == Kind::Canvas)
+                                {
+                                    self.canvas_down = Some((id, x, y));
+                                }
                             }
                         }
                     }
@@ -403,6 +430,29 @@ impl<S, M: Clone> Pump<'_, S, M> {
             }
             WM_LBUTTONUP if self.input.key.is_none() => {
                 if unsafe { GetCapture() } == self.b.live()? {
+                    if let Some((id, sx, sy)) = self
+                        .canvas_down
+                        .filter(|(id, _, _)| self.input.armed == Some(*id))
+                    {
+                        if let Some(i) = self.frame.index(id) {
+                            if let Handler::Canvas(make) = self.frame.handlers[i] {
+                                let rect = self.frame.nodes[i].rect;
+                                let event = if (y - sy).abs() >= 10 {
+                                    Some(CanvasEvent::Scroll(sy - y))
+                                } else if (x - sx).abs() < 12 && hit == Some(id) {
+                                    Some(CanvasEvent::Tap {
+                                        x: x - self.viewport.x - rect.x,
+                                        y: y - self.viewport.y + self.offset - rect.y,
+                                    })
+                                } else {
+                                    None
+                                };
+                                if let Some(event) = event {
+                                    return self.message(make(event));
+                                }
+                            }
+                        }
+                    }
                     clicked = self.input.release(hit, None)
                 }
                 self.cancel()?;
@@ -420,7 +470,22 @@ impl<S, M: Clone> Pump<'_, S, M> {
                     }
                 }
             }
-            WM_KEYDOWN if matches!(w, VK_TAB | VK_UP | VK_LEFT | VK_DOWN | VK_RIGHT) => {
+            WM_KEYDOWN if matches!(w, VK_UP | VK_DOWN) => {
+                if let Some(i) = self.input.focus.and_then(|id| self.frame.index(id)) {
+                    if let Handler::Canvas(make) = self.frame.handlers[i] {
+                        return self.message(make(CanvasEvent::Scroll(if w == VK_UP {
+                            -80
+                        } else {
+                            80
+                        })));
+                    }
+                }
+                self.cancel()?;
+                if let Some(id) = self.frame.next(self.input.focus, w == VK_UP) {
+                    return self.focus(id);
+                }
+            }
+            WM_KEYDOWN if matches!(w, VK_TAB | VK_LEFT | VK_RIGHT) => {
                 self.cancel()?;
                 let back = matches!(w, VK_LEFT | VK_UP)
                     || (w == VK_TAB && unsafe { GetKeyState(VK_SHIFT) } < 0);

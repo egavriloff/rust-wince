@@ -32,6 +32,8 @@ fn run(command: &mut Command) -> Result<(), String> {
 fn build(
     package: &str,
     high_resolution: bool,
+    dll_definition: Option<&Path>,
+    native_archive: Option<&Path>,
     publish: impl FnOnce(&Path, &Path) -> Result<(), String>,
 ) -> Result<std::path::PathBuf, String> {
     let root = env::current_dir().map_err(|error| error.to_string())?;
@@ -48,10 +50,15 @@ fn build(
     let assembly = build_dir.join("program.s");
     let converted = build_dir.join("program-wince.s");
     let object = build_dir.join("program.obj");
-    let executable = build_dir.join("program.exe");
-    let stripped = build_dir.join("program-stripped.exe");
+    let (extension, entry) = if dll_definition.is_some() {
+        ("dll", "dll_entry")
+    } else {
+        ("exe", "entry")
+    };
+    let image = build_dir.join(format!("program.{extension}"));
+    let stripped = build_dir.join(format!("program-stripped.{extension}"));
 
-    let output = output_dir.join(format!("{package}.exe"));
+    let output = output_dir.join(format!("{package}.{extension}"));
 
     let rustflags = format!(
         "--sysroot {sysroot} \
@@ -100,9 +107,14 @@ fn build(
 
     let mut linker = Command::new(format!("{CROSS}-ld"));
     linker
-        .args(["--entry", "entry", "--gc-sections", "-o"])
-        .arg(&executable)
+        .args(["--entry", entry, "--gc-sections", "-o"])
+        .arg(&image)
         .arg(&object);
+    if let Some(definition) = dll_definition {
+        linker
+            .args(["--shared", "--exclude-all-symbols", "--fatal-warnings"])
+            .arg(definition);
+    }
     if high_resolution {
         let resource = build_dir.join("hi-res.rc");
         let resource_object = build_dir.join("hi-res.obj");
@@ -127,14 +139,20 @@ fn build(
             ])
             .arg(&resource_object);
     }
+    if let Some(archive) = native_archive {
+        linker
+            .args(["--whole-archive"])
+            .arg(archive)
+            .arg("--no-whole-archive");
+    }
     run(linker.args(["-L", WINCE_LIB, "-lcompiler_builtins", "-lcoredll", "-lws2"]))?;
 
-    println!("Stripping executable...");
+    println!("Stripping PE image...");
 
     run(Command::new(format!("{CROSS}-strip"))
         .args(["--strip-all", "-o"])
         .arg(&stripped)
-        .arg(&executable))?;
+        .arg(&image))?;
 
     publish(&stripped, &output)?;
     let size = fs::metadata(&output)
@@ -160,6 +178,13 @@ fn execute() -> Result<(), String> {
     let command = args.next();
     match command.as_deref() {
         Some("build") => {}
+        Some("convert-asm") => {
+            let paths: Vec<_> = args.collect();
+            let [input, output] = paths.as_slice() else {
+                return Err("Usage: cargo wince convert-asm <input.s> <output.s>".to_owned());
+            };
+            return asm::convert_file(Path::new(input), Path::new(output));
+        }
         #[cfg(unix)]
         Some("finalize") => {}
         #[cfg(unix)]
@@ -171,9 +196,12 @@ fn execute() -> Result<(), String> {
         Some("privileged-persistence-shortcuts") => return shortcut::privileged_persistence(args),
         Some("--help" | "help") => {
             println!(
-                "cargo wince build -p <package> --release [--hi-res] [--signed | --unsigned | --signed-out <path>]"
+                "cargo wince build -p <package> --release [--hi-res | --dll <exports.def>] [--native-archive <ce.a>] [--signed | --unsigned | --signed-out <path>]"
             );
-            println!("cargo wince build-builtins\n{}", shortcut::USAGE);
+            println!(
+                "cargo wince convert-asm <input.s> <output.s>\ncargo wince build-builtins\n{}",
+                shortcut::USAGE
+            );
             #[cfg(unix)]
             println!(
                 "cargo wince finalize <input-pe> <output-pe> [--signed | --unsigned]\n\
@@ -190,7 +218,7 @@ fn execute() -> Result<(), String> {
         }
         _ => {
             return Err(
-                "Usage: cargo wince build -p <package> --release [--hi-res] | build-builtins"
+                "Usage: cargo wince build -p <package> --release [--hi-res | --dll <exports.def>] [--native-archive <ce.a>] | build-builtins"
                     .to_owned(),
             );
         }
@@ -198,6 +226,8 @@ fn execute() -> Result<(), String> {
 
     let mut package = None;
     let mut high_resolution = false;
+    let mut dll_definition = None;
+    let mut native_archive = None;
 
     let finalize = command.as_deref() == Some("finalize");
     #[cfg(unix)]
@@ -214,6 +244,26 @@ fn execute() -> Result<(), String> {
             }
             "--release" if !finalize => {}
             "--hi-res" if !finalize => high_resolution = true,
+            "--native-archive" if !finalize => {
+                if native_archive.is_some() {
+                    return Err("Supply only one native archive".to_owned());
+                }
+                native_archive = Some(
+                    args.next()
+                        .filter(|value| !value.starts_with('-'))
+                        .ok_or("--native-archive requires a CE COFF archive")?,
+                );
+            }
+            "--dll" if !finalize => {
+                if dll_definition.is_some() {
+                    return Err("Supply only one DLL definition".to_owned());
+                }
+                dll_definition = Some(
+                    args.next()
+                        .filter(|value| !value.starts_with('-'))
+                        .ok_or("--dll requires an exports definition file")?,
+                );
+            }
             #[cfg(unix)]
             "--signed" | "--unsigned" => {
                 if signing.signed.replace(arg == "--signed").is_some() {
@@ -270,6 +320,24 @@ fn execute() -> Result<(), String> {
     if !Path::new("Cargo.toml").is_file() {
         return Err("Run cargo-wince from the workspace root".to_owned());
     }
+    let native_archive = native_archive.as_deref().map(Path::new);
+    if let Some(archive) = native_archive {
+        if archive.extension().is_none_or(|ext| ext != "a") || !archive.is_file() {
+            return Err(format!("Invalid native archive: {}", archive.display()));
+        }
+    }
+    let dll_definition = dll_definition.as_deref().map(Path::new);
+    if let Some(definition) = dll_definition {
+        if high_resolution {
+            return Err("--hi-res requires an executable build".to_owned());
+        }
+        if definition.extension().is_none_or(|ext| ext != "def") || !definition.is_file() {
+            return Err(format!(
+                "Invalid DLL definition file: {}",
+                definition.display()
+            ));
+        }
+    }
 
     #[cfg(unix)]
     {
@@ -279,25 +347,47 @@ fn execute() -> Result<(), String> {
                     "--signed-out cannot be combined with --signed or --unsigned".to_owned(),
                 );
             }
-            // Legacy additive output leaves the ordinary EXE unsigned.
-            let executable = build(&package, high_resolution, publish_unsigned)?;
+            // Legacy additive output leaves the ordinary PE unsigned.
+            let image = build(
+                &package,
+                high_resolution,
+                dll_definition,
+                native_archive,
+                publish_unsigned,
+            )?;
             signing::sign(
-                &executable,
+                &image,
                 Path::new(&output),
                 signing.identity.as_deref(),
                 signing.profile.as_deref(),
                 signing.home.as_deref(),
             )?;
         } else if signing.enabled()? {
-            build(&package, high_resolution, |input, output| {
-                signing.finalize(input, output, true)
-            })?;
+            build(
+                &package,
+                high_resolution,
+                dll_definition,
+                native_archive,
+                |input, output| signing.finalize(input, output, true),
+            )?;
         } else {
-            build(&package, high_resolution, publish_unsigned)?;
+            build(
+                &package,
+                high_resolution,
+                dll_definition,
+                native_archive,
+                publish_unsigned,
+            )?;
         }
     }
     #[cfg(not(unix))]
-    build(&package, high_resolution, publish_unsigned)?;
+    build(
+        &package,
+        high_resolution,
+        dll_definition,
+        native_archive,
+        publish_unsigned,
+    )?;
     Ok(())
 }
 

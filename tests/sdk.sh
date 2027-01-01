@@ -10,7 +10,7 @@ cp -R /source/{crates,examples,tests,Cargo.toml,Cargo.lock,rustfmt.toml} .
 # CE PASCAL expands to stdcall, ignored by Clang on ARM (base ARM PCS).
 clang-16 -target armv5te-unknown-linux-gnueabi -fshort-wchar -Wno-ignored-attributes \
     -D_WIN32_WCE=0x502 -D_WIN32 -D__MINGW32__ -DARM -DUNICODE \
-    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c tests/ui.c tests/signing/crypt.c
+    -isystem /opt/wince/arm-wince-mingw32ce/include -fsyntax-only tests/winsock.c tests/callbacks.c tests/ui.c tests/signing/crypt.c tests/browser/ffi.c
 # Check actual callable names, including the two optional SIP lookups.
 symbols=$(arm-wince-mingw32ce-nm /opt/wince/arm-wince-mingw32ce/lib/libcoredll.a |
     awk '$2 == "T" { print $3 }')
@@ -35,7 +35,7 @@ if [[ $1 == test-host ]]; then
     cargo check --offline --locked --workspace --all-targets
     unset WINCE_DEFAULT_ARGS
     export WINCE_SAMPLE=/out/host-fixture.jsonl
-    timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test -p wince-ui -p ui-gallery-wince -p signing-wince
+    timeout 120s cargo test --offline --locked -p cargo-wince -p wince-macros -p wince-test -p wince-ui -p ui-gallery-wince -p signing-wince -p rust-smoke-wince -p wince-tls-test -p wince-tls-client -p wince-web
     source tests/thread-types.sh
     exit
 fi
@@ -88,8 +88,13 @@ if [[ $1 == check-ce ]]; then
     bash tests/signing/build-fixture.sh --unsigned
     for dir in examples/*; do
         package="$(basename "$dir")-wince"
+        # TLS DLL requires a separately pinned external C archive.
+        if [[ $package == wince-tls-wince ]]; then continue; fi
+        if [[ $package == wince-tls-test-wince ]]; then package=wince-tls-test; fi
+        if [[ $package == wince-browser-wince ]]; then package=wince-browser; fi
         options=()
-        if [[ $package == ui-gallery-wince ]]; then options+=(--hi-res); fi
+        if [[ $package == ui-gallery-wince || $package == wince-browser ]]; then options+=(--hi-res); fi
+        if [[ $package == rust-smoke-wince ]]; then options+=(--dll "$dir/exports.def"); fi
         cargo wince build -p "$package" --release --unsigned "${options[@]}"
     done
 fi
@@ -117,6 +122,7 @@ check_callbacks wince-test 10trampoline 9exception 3abi3wnd 3abi4echo 3abi6worke
 if [[ $1 == check-ce ]]; then
     check_callbacks dialog-wince 11window_proc
     check_callbacks ui-gallery-wince wince_ui6native11window_proc
+    check_callbacks wince-browser wince_ui6native11window_proc
 fi
 "$cross-objdump" -d target/wince/build/wince-test/program.exe |
     sed -n '/3abi6invoke>:/,/^$/p; /3abi12checked_send>:/,/^$/p' > "$audit/abi-callers.txt"
@@ -150,6 +156,30 @@ for exe in target/wince/bin/*.exe; do
     fi
 done
 if [[ $1 == check-ce ]]; then
+    smoke_exe="$audit/dll-smoke-wince.exe.txt"
+    smoke_dll="$audit/rust-smoke-wince.dll.txt"
+    smoke_image=target/wince/build/rust-smoke-wince/program.dll
+    "$cross-objdump" -p target/wince/bin/rust-smoke-wince.dll > "$smoke_dll"
+    "$cross-objdump" -d "$smoke_image" > "$audit/rust-smoke-wince.dll.instructions.txt"
+    "$cross-objdump" -d target/wince/build/dll-smoke-wince/program.exe > "$audit/dll-smoke-wince.exe.instructions.txt"
+    grep -q 'pei-arm-wince-little' "$smoke_dll"
+    grep -Eq '^Magic[[:space:]]+010b' "$smoke_dll"
+    grep -Eq '^Subsystem[[:space:]]+00000009' "$smoke_dll"
+    grep -Eq '^[[:space:]]+DLL$' "$smoke_dll"
+    grep -Eq '^Entry 5 [0-9a-f]*[1-9a-f][0-9a-f]* [0-9a-f]*[1-9a-f][0-9a-f]* Base Relocation Directory' "$smoke_dll"
+    grep -wq HIGHLOW "$smoke_dll"
+    entry=$("$cross-nm" "$smoke_image" | awk '$3=="dll_entry"{print $1}')
+    base=$(awk '$1=="ImageBase"{print $2}' "$smoke_dll")
+    rva=$(awk '$1=="AddressOfEntryPoint"{print $2}' "$smoke_dll")
+    ((16#$entry == 16#$base + 16#$rva && (16#$entry % 4) == 0))
+    diff -u <(printf '%s\n' RustSmokeAdd RustSmokeTransform RustSmokeVersion) \
+        <(awk '/^\[Ordinal\/Name Pointer\] Table$/ { names=1; next }
+                !NF { names=0 }
+                names { print $NF }' "$smoke_dll")
+    if grep 'DLL Name:' "$smoke_exe" "$smoke_dll" | grep -vi 'COREDLL.dll'; then exit 1; fi
+    for name in LoadLibraryW GetProcAddressW FreeLibrary GetLastError GetModuleFileNameW FlushFileBuffers; do
+        grep -wq "$name" "$smoke_exe"
+    done
     for name in CreateProcessW WaitForSingleObject GetExitCodeProcess TerminateProcess FlushFileBuffers \
         LoadLibraryW GetModuleHandleW GetProcAddressW FreeLibrary RegOpenKeyExW RegQueryValueExW RegCloseKey FindClose; do
         grep -wq "$name" "$audit/signing-wince.exe.txt"
@@ -158,6 +188,10 @@ if [[ $1 == check-ce ]]; then
         echo "Device Manager queries must resolve at runtime" >&2
         exit 1
     fi
+    browser="$audit/wince-browser.exe.txt"
+    for name in StretchDIBits GlobalMemoryStatus LoadLibraryW GetProcAddressW WS2.dll; do
+        grep -Fwq "$name" "$browser"
+    done
     gallery="$audit/ui-gallery-wince.exe.txt"
     grep -Eq '^MajorSubsystemVersion[[:space:]]+5$' "$gallery"
     grep -Eq '^MinorSubsystemVersion[[:space:]]+2$' "$gallery"
@@ -180,6 +214,6 @@ done
     rustc -vV
     cargo -V
     sha256sum target/wince/bin/*.exe
-    if [[ $1 == check-ce ]]; then sha256sum target/wince/bin/signing-fixture.dll; fi
+    if [[ $1 == check-ce ]]; then sha256sum target/wince/bin/*.dll; fi
 } | tee "$audit/manifest.txt"
 cp -R target/wince/. /out/

@@ -94,3 +94,52 @@ pub const DEFAULT_CHARSET: BYTE = 1;
 unsafe extern "system" {
     pub fn CreateFontIndirectW(font: *const LOGFONTW) -> HGDIOBJ;
 }
+
+/// 40-byte CE BITMAPINFOHEADER. A 32-bit BI_RGB image needs no color table.
+#[repr(C)]
+pub struct BITMAPINFOHEADER {
+    pub biSize: DWORD,
+    pub biWidth: i32,
+    pub biHeight: i32,
+    pub biPlanes: WORD,
+    pub biBitCount: WORD,
+    pub biCompression: DWORD,
+    pub biSizeImage: DWORD,
+    pub biXPelsPerMeter: i32,
+    pub biYPelsPerMeter: i32,
+    pub biClrUsed: DWORD,
+    pub biClrImportant: DWORD,
+}
+
+#[repr(C)]
+pub struct BITMAPINFO {
+    pub bmiHeader: BITMAPINFOHEADER,
+    pub bmiColors: [[BYTE; 4]; 1],
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<BITMAPINFOHEADER>() == 40);
+    assert!(core::mem::align_of::<BITMAPINFOHEADER>() == 4);
+    assert!(core::mem::offset_of!(BITMAPINFOHEADER, biBitCount) == 14);
+    assert!(core::mem::offset_of!(BITMAPINFO, bmiColors) == 40);
+};
+
+pub const DIB_RGB_COLORS: UINT = 0;
+pub const SRCCOPY: DWORD = 0x00cc0020;
+unsafe extern "system" {
+    pub fn StretchDIBits(
+        dc: HDC,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        src_x: i32,
+        src_y: i32,
+        src_w: i32,
+        src_h: i32,
+        bits: *const core::ffi::c_void,
+        info: *const BITMAPINFO,
+        usage: UINT,
+        rop: DWORD,
+    ) -> i32;
+}

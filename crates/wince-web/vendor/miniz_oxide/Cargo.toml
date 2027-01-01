@@ -1,0 +1,23 @@
+[package]
+name = "miniz_oxide"
+version = "0.8.9"
+edition = "2021"
+license = "MIT OR Zlib OR Apache-2.0"
+publish = false
+
+[features]
+with-alloc = []
+std = []
+block-boundary = []
+
+[dependencies]
+adler2 = { path = "../adler2" }
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(fuzzing)', 'cfg(feature, values("simd", "rustc-dep-of-std", "serde"))']
+
+[lib]
+test = false
+bench = false
+doctest = false

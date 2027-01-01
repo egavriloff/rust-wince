@@ -1,0 +1,19 @@
+[package]
+name = "zune-core"
+version = "0.5.6"
+edition = "2021"
+rust-version = "1.75.0"
+license = "MIT OR Apache-2.0 OR Zlib"
+publish = false
+
+[features]
+std = []
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(fuzzing)', 'cfg(feature, values("log", "serde"))']
+
+[lib]
+test = false
+bench = false
+doctest = false

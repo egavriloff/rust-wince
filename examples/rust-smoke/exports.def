@@ -1,0 +1,5 @@
+LIBRARY rust-smoke-wince.dll
+EXPORTS
+    RustSmokeAdd
+    RustSmokeTransform
+    RustSmokeVersion

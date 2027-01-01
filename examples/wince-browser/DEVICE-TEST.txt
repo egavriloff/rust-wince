@@ -1,0 +1,34 @@
+WinCE Browser on HP iPAQ 214
+============================
+
+Record the device model, ROM version and build, CE version, date/time,
+and the SHA-256 digests of the exact signed EXE, DLL and CA bundle.
+
+For the shared Runtime installation, follow docs/runtime.md, including the
+missing-Runtime, update and independent uninstall cases.
+
+1. Copy WinCERuntime.cab and WinCEBrowser.cab to the iPAQ. Install both on
+   the device using the existing wince-development trust configuration.
+2. Check the device's UTC date and time and connect to Wi-Fi normally.
+3. Launch WinCE Browser from Programs. Confirm that the home page
+   is styled and legible at 480 x 640. Tap the address field to check SIP
+   and dismiss it by tapping Go. Swipe the page and use the D-pad to scroll
+   after tapping the document. Open a link, go Back, then use Next.
+4. Open https://example.org/ and check the title and visible page content.
+   Try https://info.cern.ch/ and use Info to inspect redirects or TLS errors.
+   Open http://neverssl.com/ separately to verify plain HTTP.
+5. For controlled integration checks, run tests/browser/server.py on the
+   host with the TLS fixture credentials produced by tests/tls/make-fixtures.sh.
+   Use a separate portable deployment with a trust bundle containing only
+   the fixture CA. Start with --portable --fixture-ip <host IPv4> and enter
+   https://tls.example.test:<port>/ or launch a CE shortcut with that URL.
+   Check the external stylesheet, colored PNG and JPEG, link navigation
+   and form submission. An HTTPS request to the numeric address or with a
+   different test CA must fail verification. Return to the installed Browser
+   via the Programs shortcut.
+6. Try Stop during /slow, check /oversize and /bomb, and reload the fixture
+   repeatedly. Tap Info or copy browser-report.txt from the writable
+   application directory after each run. Compare available physical/virtual
+   memory after identical loads and retain observed failures.
+7. Save a screenshot of the rendered page, navigation and error screen,
+   with the report and the identity of the signed binaries.

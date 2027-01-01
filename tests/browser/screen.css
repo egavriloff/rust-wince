@@ -1,0 +1,7 @@
+body { background:#e9f2f8; padding: 14px; color:#152e43; }
+h1 {color:#153e70; margin:4px 0 8px; }
+.badge {background:#cef0e4; padding:6px; border: 1px solid #6ab59e; font-weight:bold; }
+section {background:white; border:1px solid #89a9c5; margin:8px 0; padding:7px; }
+td,th {background:#f1f8ff; }
+a { color: #1554a4; }
+@media screen and (max-width: 480px) { h1 { font-size: 30px; } }

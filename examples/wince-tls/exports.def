@@ -1,0 +1,5 @@
+LIBRARY wince-tls.dll
+EXPORTS
+    WinceTlsGetApi @1
+    WinceTlsVersion @2
+    WinceRuntimeVersion @3

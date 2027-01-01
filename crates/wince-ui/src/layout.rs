@@ -1,7 +1,7 @@
 use super::*;
 use alloc::rc::Rc;
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Rect {
+pub struct Rect {
     pub x: i32,
     pub y: i32,
     pub w: i32,
@@ -45,7 +45,6 @@ pub(super) enum Id {
     Key(&'static str),
     Position(usize),
 }
-#[derive(PartialEq, Eq)]
 pub(super) struct Node {
     pub id: Id,
     pub rect: Rect,
@@ -53,6 +52,22 @@ pub(super) struct Node {
     pub text: Vec<u16>,
     pub enabled: bool,
     pub centered: bool,
+    pub draw: Option<Draw>,
+}
+impl PartialEq for Node {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.rect == other.rect
+            && self.kind == other.kind
+            && self.text == other.text
+            && self.enabled == other.enabled
+            && self.centered == other.centered
+            && match (&self.draw, &other.draw) {
+                (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
 }
 impl Node {
     pub fn colors(&self, t: Theme, pressed: bool) -> (Color, Color) {
@@ -105,11 +120,19 @@ impl<M> Frame<M> {
     pub fn build(
         mut view: Element<M>,
         width: i32,
+        height: i32,
         t: Theme,
         mut measure: impl FnMut(&[u16]) -> Result<(i32, i32)>,
     ) -> Result<Self> {
         let mut count = 0;
         view.measure(t, &mut measure, 1, &mut count)?;
+        if view.kind == Kind::Column && view.children.last().is_some_and(|c| c.kind == Kind::Canvas)
+        {
+            let extra = (height - view.size.1).max(0);
+            let last = view.children.last_mut().ok_or(UiError::InvalidView)?;
+            last.size.1 += extra;
+            view.size.1 += extra;
+        }
         let mut f = Self {
             nodes: Rc::new(Vec::with_capacity(count)),
             handlers: Vec::with_capacity(count),
@@ -187,8 +210,9 @@ impl<M> Element<M> {
                     }
                 }
             }
+            Kind::Canvas => {}
             k => {
-                if k == Kind::Edit
+                if matches!(k, Kind::Edit | Kind::Password)
                     && (self.key.is_none()
                         || !self.enabled
                         || self.text.len() > 128
@@ -203,7 +227,7 @@ impl<M> Element<M> {
                 if k != Kind::Label {
                     w = (w + 2 * inset).max(t.target as i32);
                     let minimum_height = match k {
-                        Kind::Edit => t.editor_height,
+                        Kind::Edit | Kind::Password => t.editor_height,
                         Kind::Check(_) => t.checkbox_height,
                         _ => t.target,
                     };
@@ -232,11 +256,11 @@ impl<M> Element<M> {
                 .key
                 .map(Id::Key)
                 .unwrap_or(Id::Position(out.nodes.len()));
-            if out
-                .nodes
-                .iter()
-                .any(|n| n.id == id || (n.kind == Kind::Edit && self.kind == Kind::Edit))
-            {
+            if out.nodes.iter().any(|n| {
+                n.id == id
+                    || (matches!(n.kind, Kind::Edit | Kind::Password)
+                        && matches!(self.kind, Kind::Edit | Kind::Password))
+            }) {
                 return Err(UiError::InvalidView);
             }
             Rc::get_mut(&mut out.nodes)
@@ -248,6 +272,7 @@ impl<M> Element<M> {
                     text: self.text,
                     enabled: self.enabled && self.kind != Kind::Label,
                     centered: self.centered,
+                    draw: self.draw,
                 });
             out.handlers.push(self.handler);
             return Ok(());
@@ -294,8 +319,16 @@ impl<M> Element<M> {
 mod tests {
     use super::*;
     fn build<M>(e: Element<M>, width: i32, t: Theme) -> Result<Frame<M>> {
-        Frame::build(e, width, t, |s| Ok((s.len() as i32 * 10, 20)))
+        Frame::build(e, width, 0, t, |s| Ok((s.len() as i32 * 10, 20)))
     }
+    #[test]
+    fn canvas_fills_the_remaining_client_height() {
+        let view = column([button("Go", ()), canvas(|_| Ok(()), |_| ())]);
+        let frame = Frame::build(view, 480, 640, Theme::default(), |_| Ok((18, 24))).unwrap();
+        assert_eq!(frame.nodes[1].rect.y + frame.nodes[1].rect.h, 640);
+        assert!(frame.nodes[1].draw.is_some());
+    }
+
     #[test]
     fn odd_fill_and_insets() {
         let view = container(
@@ -421,7 +454,7 @@ mod tests {
             .is_err()
         );
         assert!(
-            Frame::build(label::<()>("x"), 100, Theme::default(), |_| Err(
+            Frame::build(label::<()>("x"), 100, 0, Theme::default(), |_| Err(
                 UiError::Busy
             ))
             .is_err()
@@ -437,6 +470,7 @@ mod tests {
                 checkbox("Step", false, |_| ()),
             ]),
             480,
+            0,
             theme,
             |_| Ok((42, 24)),
         )
